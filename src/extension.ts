@@ -4,6 +4,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { randomBytes } from 'crypto';
 import { getWebviewHtml } from './webview';
+import { builtinProgressKey, fileProgressKey, planProgressMigration } from './progress';
 
 interface Word {
   word: string;
@@ -63,7 +64,8 @@ const VIEW_ID = 'codevocab.player';
 /** 一个单词如果 30 秒还没读完，就认为卡住了，直接跳到下一个 */
 const WATCHDOG_MS = 30_000;
 
-export function activate(context: vscode.ExtensionContext) {
+export async function activate(context: vscode.ExtensionContext) {
+  await migrateProgressKeys(context);
   const player = new Player(context);
   context.subscriptions.push(
     player,
@@ -148,7 +150,7 @@ class Player implements vscode.Disposable {
   private readonly disposables: vscode.Disposable[] = [];
 
   private words: Word[] = [];
-  private bookPath = '';
+  private progressKey = '';
   private index = 0;
   private playing = false;
   private visible: boolean;
@@ -259,7 +261,7 @@ class Player implements vscode.Disposable {
       return;
     }
     this.index = index;
-    void this.ctx.globalState.update(this.progressKey(), this.index);
+    void this.ctx.globalState.update(this.progressKey, this.index);
     if (this.playing) {
       this.speakCurrent();
     } else {
@@ -559,10 +561,6 @@ class Player implements vscode.Disposable {
     return vscode.workspace.getConfiguration('codevocab');
   }
 
-  private progressKey() {
-    return `codevocab.progress:${this.bookPath}`;
-  }
-
   private load() {
     const configured = this.cfg().get<string>('wordbookPath', '').trim();
     let builtin = this.cfg().get<string>('builtinWordbook', DEFAULT_BOOK);
@@ -572,14 +570,14 @@ class Player implements vscode.Disposable {
     const file = configured
       ? resolvePath(configured)
       : path.join(this.ctx.extensionPath, 'wordbooks', `${builtin}.json`);
-    this.bookPath = file;
+    this.progressKey = configured ? fileProgressKey(file) : builtinProgressKey(builtin);
     try {
       this.words = parseWordbook(file);
     } catch (e) {
       this.words = [];
       vscode.window.showErrorMessage(`CodeVocab：无法读取单词本 ${file}：${(e as Error).message}`);
     }
-    const saved = this.ctx.globalState.get<number>(this.progressKey(), 0);
+    const saved = this.ctx.globalState.get<number>(this.progressKey, 0);
     this.index = saved >= 0 && saved < this.words.length ? saved : 0;
     this.render();
   }
@@ -677,6 +675,18 @@ function parsePosition(value: string, total: number): number | undefined {
     return n >= 1 && n <= total ? n - 1 : undefined;
   }
   return undefined;
+}
+
+/** 把 0.3.0 及之前按词库文件路径存的进度，迁移到按内置词库 id 存的新 key */
+async function migrateProgressKeys(ctx: vscode.ExtensionContext) {
+  const state = ctx.globalState;
+  const plan = planProgressMigration(state.keys(), (k) => state.get(k), Object.keys(BUILTIN_BOOKS), ctx.extensionPath);
+  for (const [key, value] of Object.entries(plan.set)) {
+    await state.update(key, value);
+  }
+  for (const key of plan.remove) {
+    await state.update(key, undefined);
+  }
 }
 
 function resolvePath(p: string): string {
