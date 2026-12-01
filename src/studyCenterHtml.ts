@@ -99,6 +99,7 @@ export function getStudyCenterHtml(nonce: string): string {
     <button id="exit" class="secondary" style="margin-left:12px" title="Esc">退出</button>
   </div>
   <div class="kindLabel"><span id="kindLabel"></span> <button id="switchKind" class="secondary" style="margin-left:8px;padding:2px 8px;font-size:.95em"></button></div>
+  <div class="kindLabel" id="voiceList" hidden></div>
   <div class="prompt"><span class="pos" id="pos"></span><span id="meaning"></span></div>
   <div class="buttons" id="audioButtons" style="margin-top:8px">
     <button id="replay" class="secondary" title="Ctrl+Space">🔊 重播</button>
@@ -169,15 +170,28 @@ export function getStudyCenterHtml(nonce: string): string {
       synth.speak(u);
     });
   }
+  // 语音列表是异步加载的，刚打开页面时可能只有一部分。
+  // 收到 voiceschanged 或者页面打开满 3 秒后，才认为列表加载完了，再判断有没有英文语音。
+  let voicesSettled = false;
+  const hasEnglish = () => synth.getVoices().some((v) => normLang(v).startsWith('en'));
   function checkVoice() {
-    if (noVoiceSent || !S || !S.question || S.question.kind !== 'listen') return;
-    const voices = synth.getVoices();
-    if (voices.length && !voices.some((v) => normLang(v).startsWith('en'))) {
+    if (!voicesSettled || !S || !S.question || S.question.answered) return;
+    const q = S.question;
+    if (q.kind === 'listen' && !noVoiceSent && synth.getVoices().length && !hasEnglish()) {
       noVoiceSent = true;
       post({ type: 'noVoice' });
+    } else if (q.kind === 'read' && q.kindReason === 'noVoice' && hasEnglish()) {
+      // 之前误判了：英文语音后来加载出来了，自动切回听音写词
+      post({ type: 'setKind', kind: 'listen' });
     }
   }
-  synth.onvoiceschanged = checkVoice;
+  function settleVoices() {
+    voicesSettled = true;
+    checkVoice();
+    if (S && S.screen === 'dictation') render();
+  }
+  synth.onvoiceschanged = settleVoices;
+  setTimeout(settleVoices, 3000);
 
   function unlock() {
     if (unlocked) return;
@@ -238,6 +252,12 @@ export function getStudyCenterHtml(nonce: string): string {
       (q.retest ? '组末重考，不改变评分 · ' : '') + (listen ? '听音写词' : '看中文写英文' + (REASONS[q.kindReason] || ''));
     $('switchKind').textContent = listen ? '改为看中文写英文' : '🔊 改为听音写词';
     $('switchKind').hidden = q.answered;
+    // 判断为没有英文语音时，列出浏览器实际看到的语音，方便排查
+    $('voiceList').hidden = q.kindReason !== 'noVoice';
+    if (q.kindReason === 'noVoice') {
+      const list = synth.getVoices().map((v) => v.name + '（' + v.lang + '）');
+      $('voiceList').textContent = '检测到的语音：' + (list.join('、') || '无');
+    }
     // 刚从看中文写英文切到听音写词：重新计时并朗读
     const switchedToListen = !isNew && lastKind === 'read' && listen && !q.answered;
     lastKind = q.kind;
