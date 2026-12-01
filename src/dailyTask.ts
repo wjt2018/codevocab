@@ -13,12 +13,15 @@ import {
   generateDaily,
   isStale,
   loadDaily,
+  markDone,
   regenerateDaily,
+  remaining,
   saveDaily,
 } from './srs/daily';
-import { Scheduler } from './srs/scheduler';
-import { CardStore } from './srs/store';
-import { BUILTIN_BOOKS, Word, isDictationBook } from './wordbook';
+import { Grade, Scheduler } from './srs/scheduler';
+import { DictationItem } from './srs/session';
+import { CardStore, cardKey } from './srs/store';
+import { BUILTIN_BOOKS, Word, formatPhonetic, isDictationBook } from './wordbook';
 
 /** “再来 N 个新词”每次追加的数量 */
 export const MORE_NEW_WORDS = 10;
@@ -127,6 +130,44 @@ export class DailyTask implements vscode.Disposable {
         .filter((w): w is Word => !!w);
     }
     return this.playlistCache;
+  }
+
+  // ---- 听写 ----
+
+  /** 今日任务里还没听写过的词，新词在前、复习词在后，最多 limit 个 */
+  dictationItems(limit: number): DictationItem[] {
+    this.ensureToday();
+    const plan = this.today();
+    if (!plan) {
+      return [];
+    }
+    const items: DictationItem[] = [];
+    for (const key of remaining(plan)) {
+      const book = this.cards.get(key)?.book ?? plan.book;
+      const w = this.library.lookup(key, [plan.book, book, this.currentBook()]);
+      if (w) {
+        items.push(toDictationItem(w, book));
+      }
+      if (items.length >= limit) {
+        break;
+      }
+    }
+    return items;
+  }
+
+  /** 一个词条做成听写题。fallbackBook：这个词还没有卡片时，记到哪本词库名下 */
+  itemFor(word: Word, fallbackBook: string): DictationItem {
+    return toDictationItem(word, this.cards.get(cardKey(word.word))?.book ?? fallbackBook);
+  }
+
+  /** 记一次听写结果：更新复习卡片；如果是今日任务里的词，标记为已听写 */
+  async recordAnswer(item: DictationItem, grade: Grade, now = Date.now()): Promise<void> {
+    this.cards.set(item.key, this.scheduler.review(this.cards.get(item.key), grade, now, item.book));
+    const plan = this.today();
+    if (plan && (plan.newWords.includes(item.key) || plan.reviewWords.includes(item.key))) {
+      this.setPlan(markDone(plan, item.key));
+      await this.save();
+    }
   }
 
   // ---- 生成与修改 ----
@@ -330,4 +371,17 @@ export class DailyTask implements vscode.Disposable {
   private bookName(id: string): string {
     return BUILTIN_BOOKS[id] ?? id.replace(/^custom:/, '');
   }
+}
+
+function toDictationItem(w: Word, book: string): DictationItem {
+  return {
+    key: cardKey(w.word),
+    word: w.word,
+    variants: w.variants,
+    meaning: w.meaning,
+    pos: w.pos,
+    phonetic: formatPhonetic(w) || undefined,
+    speak: w.speak,
+    book,
+  };
 }

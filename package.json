@@ -101,6 +101,23 @@
         "category": "CodeVocab"
       },
       {
+        "command": "codevocab.startDictation",
+        "title": "开始听写",
+        "category": "CodeVocab",
+        "icon": "$(edit)"
+      },
+      {
+        "command": "codevocab.dictateCurrent",
+        "title": "听写当前单词",
+        "category": "CodeVocab"
+      },
+      {
+        "command": "codevocab.openStudyCenter",
+        "title": "打开学习中心",
+        "category": "CodeVocab",
+        "icon": "$(mortar-board)"
+      },
+      {
         "command": "codevocab.toggleDaily",
         "title": "开启 / 关闭每日任务",
         "category": "CodeVocab"
@@ -163,6 +180,16 @@
         "command": "codevocab.goTo",
         "key": "ctrl+alt+g",
         "mac": "cmd+alt+g"
+      },
+      {
+        "command": "codevocab.startDictation",
+        "key": "ctrl+alt+d",
+        "mac": "cmd+alt+d"
+      },
+      {
+        "command": "codevocab.openStudyCenter",
+        "key": "ctrl+alt+l",
+        "mac": "cmd+alt+l"
       }
     ],
     "configuration": {
@@ -337,6 +364,13 @@
           "minimum": 0.8,
           "maximum": 0.95,
           "markdownDescription": "复习时希望记住的比例（FSRS 的目标保持率），0.8–0.95。越高复习越频繁。"
+        },
+        "codevocab.dictation.batchSize": {
+          "type": "number",
+          "default": 10,
+          "minimum": 1,
+          "maximum": 50,
+          "markdownDescription": "每组听写多少个词。一组大约 3–5 分钟，可以中途退出，已答的题照样记录。"
         }
       }
     },
@@ -390,6 +424,11 @@
         {
           "command": "codevocab.showDaily",
           "when": "view == codevocab.player && config.codevocab.daily.enabled",
+          "group": "navigation"
+        },
+        {
+          "command": "codevocab.openStudyCenter",
+          "when": "view == codevocab.player",
           "group": "navigation"
         }
       ]

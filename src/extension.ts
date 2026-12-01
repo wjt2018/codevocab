@@ -6,6 +6,8 @@ import { getWebviewHtml } from './webview';
 import { builtinProgressKey, fileProgressKey, planProgressMigration } from './progress';
 import { DailyTask, MORE_NEW_WORDS } from './dailyTask';
 import { WordbookLibrary } from './library';
+import { StudyCenter } from './studyCenter';
+import { ReviewLog } from './srs/reviewLog';
 import { DAILY_KEY } from './srs/daily';
 import { CARDS_KEY, cardKey } from './srs/store';
 import { BUILTIN_BOOKS, DEFAULT_BOOK, Word, customBookId, formatPhonetic, normalizeBuiltinBook } from './wordbook';
@@ -24,7 +26,10 @@ type FromWebview =
   /** 面板「搜索…」按钮 */
   | { type: 'goTo' }
   /** 面板控制按钮 */
-  | { type: 'control'; action: 'togglePlay' | 'toggleVisible' | 'toggleMute' | 'toggleAccent' | 'next' | 'previous' }
+  | {
+      type: 'control';
+      action: 'togglePlay' | 'toggleVisible' | 'toggleMute' | 'toggleAccent' | 'next' | 'previous' | 'dictation';
+    }
   /** 面板单词本下拉框：切换内置单词本 */
   | { type: 'selectBook'; book: string }
   /** 面板单词本下拉框：从文件导入 */
@@ -66,9 +71,22 @@ export async function activate(context: vscode.ExtensionContext) {
   const daily = new DailyTask(context, library, () => currentBookId(vscode.workspace.getConfiguration('codevocab')));
   activeDaily = daily;
   const player = new Player(context, library, daily);
+  const studyCenter = new StudyCenter(context, daily, new ReviewLog(context.globalStorageUri.fsPath), {
+    suspend: () => player.suspend(),
+    resume: () => player.resume(),
+    currentWord: () => player.currentWord(),
+    muted: () => player.isMuted,
+  });
+  /** 开始听写：每日任务可用时听写今日任务，否则听写当前单词 */
+  const startDictation = () =>
+    daily.unavailableReason() ? studyCenter.startCurrent() : studyCenter.startDaily();
   context.subscriptions.push(
     daily,
     player,
+    studyCenter,
+    vscode.commands.registerCommand('codevocab.startDictation', startDictation),
+    vscode.commands.registerCommand('codevocab.dictateCurrent', () => studyCenter.startCurrent()),
+    vscode.commands.registerCommand('codevocab.openStudyCenter', () => studyCenter.open()),
     vscode.window.registerWebviewViewProvider(VIEW_ID, player.view, {
       // 面板被收起时保留网页，否则一收起就停止发音
       webviewOptions: { retainContextWhenHidden: true },
@@ -174,6 +192,8 @@ class Player implements vscode.Disposable {
   private playing = false;
   private visible: boolean;
   private muted: boolean;
+  /** 听写时暂停了播放，听写结束后要恢复 */
+  private suspended = false;
   /** 每次朗读的编号，用来丢弃过期的“读完了”消息 */
   private speakId = 0;
   private nextTimer?: NodeJS.Timeout;
@@ -219,9 +239,42 @@ class Player implements vscode.Disposable {
     this.disposables.forEach((d) => d.dispose());
   }
 
+  // ---- 给学习中心用 ----
+
+  get isMuted(): boolean {
+    return this.muted;
+  }
+
+  /** 听写开始：正在播放就暂停，并记住要恢复 */
+  suspend() {
+    if (this.playing) {
+      this.suspended = true;
+      this.pause();
+    }
+  }
+
+  /** 听写结束：之前在播放就接着播 */
+  resume() {
+    if (this.suspended) {
+      this.suspended = false;
+      void this.play();
+    }
+  }
+
+  /** 状态栏上当前这个词，以及它所在的单词本 */
+  currentWord(): { word: Word; book: string } | undefined {
+    const word = this.words[this.index];
+    if (!word) {
+      return undefined;
+    }
+    const plan = this.daily.today();
+    return { word, book: this.source === 'daily' && plan ? plan.book : this.currentBook().id };
+  }
+
   // ---- 命令 ----
 
   togglePlay() {
+    this.suspended = false;
     if (this.playing) {
       this.pause();
     } else {
@@ -578,6 +631,9 @@ class Player implements vscode.Disposable {
           case 'previous':
             this.move(-1);
             break;
+          case 'dictation':
+            void vscode.commands.executeCommand('codevocab.startDictation');
+            break;
         }
         break;
     }
@@ -746,6 +802,7 @@ class Player implements vscode.Disposable {
       };
     };
     const items: Item[] = [
+      { label: '$(edit) 开始听写', description: 'Ctrl+Alt+D', action: () => vscode.commands.executeCommand('codevocab.startDictation') },
       this.source === 'daily'
         ? { label: '$(book) 改为播放整本单词本', action: () => this.setPlayMode('book') }
         : { label: '$(play) 只播放今日任务', action: () => this.setPlayMode('daily') },
@@ -893,19 +950,24 @@ class Player implements vscode.Disposable {
       item.hide();
       return;
     }
-    item.command = 'codevocab.showDaily';
     const reason = this.daily.unavailableReason();
     if (reason) {
       item.text = '$(checklist) 每日任务';
       item.tooltip = reason;
+      item.command = 'codevocab.showDaily';
       item.show();
       return;
     }
     const c = this.daily.counts();
     const done = c.newDone + c.reviewDone;
     const total = c.newTotal + c.reviewTotal;
-    item.text = total > 0 && done >= total ? '$(pass) 今日完成' : `$(checklist) ${done}/${total}`;
-    item.tooltip = `今日任务：新词 ${c.newDone}/${c.newTotal}，复习 ${c.reviewDone}/${c.reviewTotal}\n点击查看今日任务`;
+    const allDone = total > 0 && done >= total;
+    item.text = allDone ? '$(pass) 今日完成' : `$(checklist) ${done}/${total}`;
+    // 设计：点击开始听写；全部完成后打开学习中心
+    item.command = allDone ? 'codevocab.openStudyCenter' : 'codevocab.startDictation';
+    item.tooltip =
+      `今日任务：新词 ${c.newDone}/${c.newTotal}，复习 ${c.reviewDone}/${c.reviewTotal}\n` +
+      (allDone ? '点击打开学习中心' : '点击开始听写（Ctrl+Alt+D）');
     item.show();
   }
 }

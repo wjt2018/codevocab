@@ -98,6 +98,20 @@ function inflectionOf(form: string, base: string): Exclude<RelatedForm, 'base'> 
   return undefined;
 }
 
+/** 题干（释义）里出现答案本身时遮住，比如释义写着「部署（deploy）」。只遮完整的词 */
+export function maskAnswer(text: string, words: readonly string[]): string {
+  let out = text;
+  for (const w of words) {
+    const t = w.trim();
+    if (!t) {
+      continue;
+    }
+    const escaped = t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    out = out.replace(new RegExp(`(?<![A-Za-z])${escaped}(?![A-Za-z])`, 'gi'), '___');
+  }
+  return out;
+}
+
 // ---------------------------------------------------------------------------
 // 提示
 // ---------------------------------------------------------------------------

@@ -8,6 +8,7 @@ import {
   gradeAttempt,
   hint,
   isCorrect,
+  maskAnswer,
   normalizeAnswer,
   relatedForm,
 } from '../src/srs/grading';
@@ -111,6 +112,13 @@ test('分级：写错、跳过、改了还错，评 Again', () => {
   assert.equal(gradeAttempt('deploy', attempt({ correct: false })), Grade.Again);
   assert.equal(gradeAttempt('deploy', attempt({ skipped: true })), Grade.Again);
   assert.equal(gradeAttempt('deploy', attempt({ wrongTries: 2 })), Grade.Again);
+});
+
+test('题干里出现答案本身时遮住，只遮完整的词', () => {
+  assert.equal(maskAnswer('部署（Deploy）', ['deploy']), '部署（___）');
+  assert.equal(maskAnswer('颜色 color/colour', ['color', 'colour']), '颜色 ___/___');
+  assert.equal(maskAnswer('部署 deployment', ['deploy']), '部署 deployment');
+  assert.equal(maskAnswer('C++ 语言', ['C++']), '___ 语言');
 });
 
 test('分级：选择题最高只评 Good', () => {
