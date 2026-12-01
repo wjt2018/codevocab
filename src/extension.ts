@@ -78,6 +78,7 @@ export async function activate(context: vscode.ExtensionContext) {
     vscode.commands.registerCommand('codevocab.selectWordbook', () => player.selectWordbook()),
     vscode.commands.registerCommand('codevocab.goTo', () => player.goTo()),
     vscode.commands.registerCommand('codevocab.toggleMute', () => player.toggleMute()),
+    vscode.commands.registerCommand('codevocab.toggleDaily', () => toggleDaily()),
     vscode.commands.registerCommand('codevocab.showDaily', () => player.showDaily()),
     vscode.commands.registerCommand('codevocab.togglePlayMode', () => player.togglePlayMode()),
     vscode.commands.registerCommand('codevocab.moreNewWords', () => player.moreNewWords()),
@@ -940,6 +941,17 @@ function isOldUser(ctx: vscode.ExtensionContext): boolean {
     .some((k) => k.startsWith('codevocab.progress:') || k === 'codevocab.visible' || k === 'codevocab.muted');
 }
 
+/** 开启 / 关闭每日任务。关闭后相关命令和面板切换都会隐藏，所以这个命令始终显示在命令面板里 */
+async function toggleDaily() {
+  const cfg = vscode.workspace.getConfiguration('codevocab');
+  const enable = !cfg.get<boolean>('daily.enabled', true);
+  await cfg.update('daily.enabled', enable, vscode.ConfigurationTarget.Global);
+  vscode.window.setStatusBarMessage(
+    enable ? 'CodeVocab：已开启每日任务' : 'CodeVocab：已关闭每日任务，可以用同一个命令重新开启',
+    4000,
+  );
+}
+
 /** 老用户升级后第一次启动时，介绍每日任务，可以一键关闭。每个用户只提示一次 */
 async function introduceDaily(ctx: vscode.ExtensionContext, oldUser: boolean, player: Player) {
   if (ctx.globalState.get(DAILY_INTRO_KEY)) {
@@ -960,6 +972,7 @@ async function introduceDaily(ctx: vscode.ExtensionContext, oldUser: boolean, pl
     await player.showDaily();
   } else if (choice === '关闭每日任务') {
     await cfg.update('daily.enabled', false, vscode.ConfigurationTarget.Global);
+    vscode.window.showInformationMessage('CodeVocab：已关闭每日任务。以后想用，运行命令「CodeVocab: 开启 / 关闭每日任务」即可。');
   }
 }
 

@@ -37,6 +37,8 @@ export class DailyTask implements vscode.Disposable {
   /** 今日播放列表的缓存，计划或词库变了就清空 */
   private playlistCache: Word[] | undefined;
   private dayTimer: NodeJS.Timeout | undefined;
+  /** “明天生效”的提示正在显示 */
+  private offeringRegenerate = false;
   private readonly emitter = new vscode.EventEmitter<void>();
   /** 今日计划、开关或可用状态变了 */
   readonly onDidChange = this.emitter.event;
@@ -306,13 +308,22 @@ export class DailyTask implements vscode.Disposable {
   }
 
   private async offerRegenerate(bookChanged: boolean) {
-    const what = bookChanged ? `每日任务的单词本换成了「${this.bookName(this.taskBook())}」` : '每日任务的设置改了';
-    const choice = await vscode.window.showInformationMessage(
-      `CodeVocab：${what}，从明天开始生效。`,
-      '现在重新生成今日任务',
-    );
-    if (choice) {
-      await this.regenerate();
+    // 在设置界面里改数字时每按一个键都会触发一次，只弹一个提示
+    if (this.offeringRegenerate) {
+      return;
+    }
+    this.offeringRegenerate = true;
+    try {
+      const what = bookChanged ? `每日任务的单词本换成了「${this.bookName(this.taskBook())}」` : '每日任务的设置改了';
+      const choice = await vscode.window.showInformationMessage(
+        `CodeVocab：${what}，从明天开始生效。`,
+        '现在重新生成今日任务',
+      );
+      if (choice) {
+        await this.regenerate();
+      }
+    } finally {
+      this.offeringRegenerate = false;
     }
   }
 
