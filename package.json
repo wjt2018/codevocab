@@ -106,6 +106,12 @@
         "category": "CodeVocab"
       },
       {
+        "command": "codevocab.enableDaily",
+        "title": "开启每日任务",
+        "category": "CodeVocab",
+        "icon": "$(checklist)"
+      },
+      {
         "command": "codevocab.showDaily",
         "title": "今日任务…",
         "category": "CodeVocab",
@@ -369,6 +375,22 @@
         {
           "command": "codevocab.regenerateDaily",
           "when": "config.codevocab.daily.enabled"
+        },
+        {
+          "command": "codevocab.enableDaily",
+          "when": "false"
+        }
+      ],
+      "view/title": [
+        {
+          "command": "codevocab.enableDaily",
+          "when": "view == codevocab.player && !config.codevocab.daily.enabled",
+          "group": "navigation"
+        },
+        {
+          "command": "codevocab.showDaily",
+          "when": "view == codevocab.player && config.codevocab.daily.enabled",
+          "group": "navigation"
         }
       ]
     }

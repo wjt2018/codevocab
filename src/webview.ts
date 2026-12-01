@@ -51,7 +51,8 @@ export function getWebviewHtml(nonce: string): string {
   }
   .book select:focus { outline: 1px solid var(--vscode-focusBorder); }
   .mode { display: inline-flex; margin-left: 8px; }
-  .mode[hidden] { display: none; }
+  .mode[hidden], #enableDaily[hidden] { display: none; }
+  #enableDaily { margin: 0 0 0 8px; padding: 3px 10px; }
   .mode button { margin-top: 0; padding: 3px 10px; border-radius: 0; }
   .mode button:first-child { border-radius: 2px 0 0 2px; }
   .mode button:last-child { border-radius: 0 2px 2px 0; }
@@ -65,6 +66,7 @@ export function getWebviewHtml(nonce: string): string {
       <button id="modeDaily" class="secondary" title="只在今日任务的词里循环播放">今日任务</button>
       <button id="modeBook" class="secondary" title="按顺序播放整本单词本">整本单词本</button>
     </span>
+    <button id="enableDaily" class="secondary" hidden title="每天抽一批新词，加上到期要复习的词，只在这些词里循环播放">📅 开启每日任务</button>
   </div>
   <div class="word"><span id="word">—</span><span class="phonetic" id="phonetic"></span></div>
   <div class="meaning" id="meaning"></div>
@@ -234,6 +236,7 @@ export function getWebviewHtml(nonce: string): string {
   // ---- 播放范围：今日任务 / 整本单词本（每日任务未开启时不显示） ----
   function renderMode(daily) {
     $('mode').hidden = !daily;
+    $('enableDaily').hidden = !!daily;
     if (!daily) return;
     const active = daily.active;
     $('modeDaily').className = active ? '' : 'secondary';
@@ -244,6 +247,7 @@ export function getWebviewHtml(nonce: string): string {
   $('modeDaily').addEventListener('click', () => {
     if (lastShow && lastShow.daily && !lastShow.daily.active) vscode.postMessage({ type: 'playMode', mode: 'daily' });
   });
+  $('enableDaily').addEventListener('click', () => vscode.postMessage({ type: 'enableDaily' }));
   $('modeBook').addEventListener('click', () => {
     if (lastShow && lastShow.daily && lastShow.daily.active) vscode.postMessage({ type: 'playMode', mode: 'book' });
   });

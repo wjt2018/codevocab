@@ -30,7 +30,9 @@ type FromWebview =
   /** 面板单词本下拉框：从文件导入 */
   | { type: 'importBook' }
   /** 面板播放范围切换：今日任务 / 整本单词本 */
-  | { type: 'playMode'; mode: PlayMode };
+  | { type: 'playMode'; mode: PlayMode }
+  /** 每日任务关闭时，面板上的「开启每日任务」按钮 */
+  | { type: 'enableDaily' };
 
 /** 播放范围：今日任务，或整本单词本（0.3.0 的行为） */
 type PlayMode = 'daily' | 'book';
@@ -79,6 +81,7 @@ export async function activate(context: vscode.ExtensionContext) {
     vscode.commands.registerCommand('codevocab.goTo', () => player.goTo()),
     vscode.commands.registerCommand('codevocab.toggleMute', () => player.toggleMute()),
     vscode.commands.registerCommand('codevocab.toggleDaily', () => toggleDaily()),
+    vscode.commands.registerCommand('codevocab.enableDaily', () => setDailyEnabled(true)),
     vscode.commands.registerCommand('codevocab.showDaily', () => player.showDaily()),
     vscode.commands.registerCommand('codevocab.togglePlayMode', () => player.togglePlayMode()),
     vscode.commands.registerCommand('codevocab.moreNewWords', () => player.moreNewWords()),
@@ -552,6 +555,9 @@ class Player implements vscode.Disposable {
       case 'playMode':
         void this.setPlayMode(m.mode);
         break;
+      case 'enableDaily':
+        void setDailyEnabled(true);
+        break;
       case 'control':
         switch (m.action) {
           case 'togglePlay':
@@ -942,9 +948,12 @@ function isOldUser(ctx: vscode.ExtensionContext): boolean {
 }
 
 /** 开启 / 关闭每日任务。关闭后相关命令和面板切换都会隐藏，所以这个命令始终显示在命令面板里 */
-async function toggleDaily() {
+function toggleDaily() {
+  return setDailyEnabled(!vscode.workspace.getConfiguration('codevocab').get<boolean>('daily.enabled', true));
+}
+
+async function setDailyEnabled(enable: boolean) {
   const cfg = vscode.workspace.getConfiguration('codevocab');
-  const enable = !cfg.get<boolean>('daily.enabled', true);
   await cfg.update('daily.enabled', enable, vscode.ConfigurationTarget.Global);
   vscode.window.setStatusBarMessage(
     enable ? 'CodeVocab：已开启每日任务' : 'CodeVocab：已关闭每日任务，可以用同一个命令重新开启',
@@ -972,7 +981,9 @@ async function introduceDaily(ctx: vscode.ExtensionContext, oldUser: boolean, pl
     await player.showDaily();
   } else if (choice === '关闭每日任务') {
     await cfg.update('daily.enabled', false, vscode.ConfigurationTarget.Global);
-    vscode.window.showInformationMessage('CodeVocab：已关闭每日任务。以后想用，运行命令「CodeVocab: 开启 / 关闭每日任务」即可。');
+    vscode.window.showInformationMessage(
+      'CodeVocab：已关闭每日任务。以后想用，点发音面板里的「开启每日任务」，或运行命令「CodeVocab: 开启 / 关闭每日任务」。',
+    );
   }
 }
 
