@@ -38,6 +38,14 @@ export const BUILTIN_BOOKS: Record<string, string> = {
   zhongkao: '中考',
 };
 
+/** 只能播放的单词本：不能选作每日任务单词本，不进听写，不生成复习卡片 */
+export const PLAY_ONLY_BOOKS: ReadonlySet<string> = new Set(['mispronounced']);
+
+/** 这本单词本能不能用来听写和生成复习卡片（自定义单词本可以） */
+export function isDictationBook(id: string): boolean {
+  return !PLAY_ONLY_BOOKS.has(id);
+}
+
 /** 首次安装时默认使用的单词本 */
 export const DEFAULT_BOOK = 'programmer';
 
