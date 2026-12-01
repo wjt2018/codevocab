@@ -1,0 +1,322 @@
+// 每日任务控制器：读配置、管理卡片仓库和今日计划、到点切日，给播放器提供今日播放列表。
+// 纯逻辑在 srs/daily.ts 里，这里只负责和 VS Code 打交道。
+
+import * as vscode from 'vscode';
+import { WordbookLibrary } from './library';
+import {
+  DEFAULT_DAILY_SETTINGS,
+  DailyInput,
+  DailySettings,
+  DailyV1,
+  appendNewWords,
+  dayEnd,
+  generateDaily,
+  isStale,
+  loadDaily,
+  regenerateDaily,
+  saveDaily,
+} from './srs/daily';
+import { Scheduler } from './srs/scheduler';
+import { CardStore } from './srs/store';
+import { BUILTIN_BOOKS, Word, isDictationBook } from './wordbook';
+
+/** “再来 N 个新词”每次追加的数量 */
+export const MORE_NEW_WORDS = 10;
+
+export interface DailyCounts {
+  newDone: number;
+  newTotal: number;
+  reviewDone: number;
+  reviewTotal: number;
+}
+
+export class DailyTask implements vscode.Disposable {
+  readonly cards: CardStore;
+  private scheduler: Scheduler;
+  private plan: DailyV1 | undefined;
+  /** 今日播放列表的缓存，计划或词库变了就清空 */
+  private playlistCache: Word[] | undefined;
+  private dayTimer: NodeJS.Timeout | undefined;
+  private readonly emitter = new vscode.EventEmitter<void>();
+  /** 今日计划、开关或可用状态变了 */
+  readonly onDidChange = this.emitter.event;
+  private readonly disposables: vscode.Disposable[] = [this.emitter];
+
+  constructor(
+    private readonly ctx: vscode.ExtensionContext,
+    private readonly library: WordbookLibrary,
+    /** 当前播放的单词本 id，任务单词本设为“跟随”时用它 */
+    private readonly currentBook: () => string,
+  ) {
+    this.cards = new CardStore(ctx.globalState);
+    this.scheduler = this.createScheduler();
+    this.plan = loadDaily(ctx.globalState);
+    this.disposables.push(
+      vscode.workspace.onDidChangeConfiguration((e) => this.onConfigChange(e)),
+      // 其他窗口可能刚听写过或刚生成了今天的计划，切回来时重新读一遍
+      vscode.window.onDidChangeWindowState((s) => {
+        if (s.focused) {
+          this.syncFromStorage();
+        }
+      }),
+    );
+  }
+
+  dispose() {
+    clearTimeout(this.dayTimer);
+    this.disposables.forEach((d) => d.dispose());
+  }
+
+  // ---- 状态 ----
+
+  get enabled(): boolean {
+    return this.cfg().get<boolean>('daily.enabled', true);
+  }
+
+  /** 任务单词本：设置里指定的内置单词本，否则跟随当前播放的单词本 */
+  taskBook(): string {
+    const configured = this.cfg().get<string>('daily.wordbook', '');
+    return configured && configured in BUILTIN_BOOKS ? configured : this.currentBook();
+  }
+
+  /** 每日任务不可用的原因；可用时返回 undefined */
+  unavailableReason(): string | undefined {
+    if (!this.enabled) {
+      return '每日任务未开启';
+    }
+    if (!isDictationBook(this.taskBook())) {
+      return `「${BUILTIN_BOOKS[this.taskBook()]}」只能播放，不能用作每日任务。请换一本单词本，或在设置里指定每日任务单词本。`;
+    }
+    return undefined;
+  }
+
+  /** 今天的计划；未开启或不可用时为 undefined */
+  today(): DailyV1 | undefined {
+    return this.unavailableReason() ? undefined : this.plan;
+  }
+
+  counts(): DailyCounts {
+    const plan = this.today();
+    if (!plan) {
+      return { newDone: 0, newTotal: 0, reviewDone: 0, reviewTotal: 0 };
+    }
+    const done = new Set(plan.done);
+    return {
+      newDone: plan.newWords.filter((w) => done.has(w)).length,
+      newTotal: plan.newWords.length,
+      reviewDone: plan.reviewWords.filter((w) => done.has(w)).length,
+      reviewTotal: plan.reviewWords.length,
+    };
+  }
+
+  /** 今日播放列表：新词在前、复习词在后。查不到释义的词（比如来源词库文件已删除）跳过 */
+  playlist(): Word[] {
+    const plan = this.today();
+    if (!plan) {
+      return [];
+    }
+    if (!this.playlistCache) {
+      const current = this.currentBook();
+      this.playlistCache = [...plan.newWords, ...plan.reviewWords]
+        .map((key) => {
+          const source = this.cards.get(key)?.book;
+          return this.library.lookup(key, [plan.book, ...(source ? [source] : []), current]);
+        })
+        .filter((w): w is Word => !!w);
+    }
+    return this.playlistCache;
+  }
+
+  // ---- 生成与修改 ----
+
+  /** 确保计划是今天的，过期就重新生成。返回计划是否变了 */
+  ensureToday(): boolean {
+    this.scheduleDayChange();
+    if (this.unavailableReason()) {
+      return false;
+    }
+    const s = this.settings();
+    const now = Date.now();
+    if (!isStale(this.plan, now, s.dayStartHour)) {
+      return false;
+    }
+    // 别的窗口可能已经生成了今天的计划
+    const stored = loadDaily(this.ctx.globalState);
+    if (!isStale(stored, now, s.dayStartHour)) {
+      this.setPlan(stored);
+      return true;
+    }
+    const input = this.input(this.taskBook(), now);
+    if (!input) {
+      return false;
+    }
+    this.setPlan(generateDaily(input));
+    void this.save();
+    return true;
+  }
+
+  /** 再来 N 个新词。返回实际追加的数量 */
+  async moreNewWords(count = MORE_NEW_WORDS): Promise<number> {
+    this.ensureToday();
+    const plan = this.today();
+    const words = plan && this.library.get(plan.book);
+    if (!plan || !words) {
+      return 0;
+    }
+    const next = appendNewWords(
+      plan,
+      words.map((w) => w.word),
+      new Map(this.cards.entries()),
+      count,
+      this.settings().order,
+    );
+    const added = next.newWords.length - plan.newWords.length;
+    if (added > 0) {
+      this.setPlan(next);
+      await this.save();
+    }
+    return added;
+  }
+
+  /** 按当前设置重新生成今日任务，已听写的词保留 */
+  async regenerate(): Promise<boolean> {
+    if (this.unavailableReason()) {
+      return false;
+    }
+    const input = this.input(this.taskBook(), Date.now());
+    if (!input) {
+      return false;
+    }
+    this.setPlan(regenerateDaily(this.plan, input));
+    await this.save(true);
+    return true;
+  }
+
+  /** 单词本内容变了（重新加载、切换），丢掉播放列表缓存 */
+  refresh() {
+    this.playlistCache = undefined;
+    this.emitter.fire();
+  }
+
+  // ---- 内部 ----
+
+  private cfg() {
+    return vscode.workspace.getConfiguration('codevocab');
+  }
+
+  private settings(): DailySettings {
+    const cfg = this.cfg();
+    const num = (key: string, fallback: number, min: number, max = Infinity) => {
+      const v = Math.floor(cfg.get<number>(key, fallback));
+      return Number.isFinite(v) ? Math.min(Math.max(v, min), max) : fallback;
+    };
+    return {
+      newWords: num('daily.newWords', DEFAULT_DAILY_SETTINGS.newWords, 0),
+      maxReviews: num('daily.maxReviews', DEFAULT_DAILY_SETTINGS.maxReviews, 0),
+      maxTotal: num('daily.maxTotal', DEFAULT_DAILY_SETTINGS.maxTotal, 1),
+      order: cfg.get<string>('daily.order') === 'sequential' ? 'sequential' : 'random',
+      dayStartHour: num('daily.dayStartHour', DEFAULT_DAILY_SETTINGS.dayStartHour, 0, 23),
+    };
+  }
+
+  private createScheduler() {
+    return new Scheduler({ requestRetention: this.cfg().get<number>('review.targetRetention', 0.9) });
+  }
+
+  private input(book: string, now: number): DailyInput | undefined {
+    const bookWords = this.library.get(book);
+    if (!bookWords) {
+      return undefined;
+    }
+    return {
+      now,
+      book,
+      bookWords: bookWords.map((w) => w.word),
+      cards: this.cards.entries(),
+      retrievability: (c) => this.scheduler.retrievability(c, now),
+      settings: this.settings(),
+    };
+  }
+
+  private setPlan(plan: DailyV1 | undefined) {
+    if (JSON.stringify(plan) === JSON.stringify(this.plan)) {
+      return;
+    }
+    this.plan = plan;
+    this.playlistCache = undefined;
+    this.emitter.fire();
+  }
+
+  /** 写回存储（和其他窗口合并），合并后的结果如果不同就更新 */
+  private async save(replace = false) {
+    if (!this.plan) {
+      return;
+    }
+    this.setPlan(await saveDaily(this.ctx.globalState, this.plan, replace));
+  }
+
+  private syncFromStorage() {
+    this.cards.reload();
+    const stored = loadDaily(this.ctx.globalState);
+    if (stored && (!this.plan || stored.date >= this.plan.date)) {
+      this.setPlan(stored);
+    }
+    this.ensureToday();
+  }
+
+  /** 到下一个切日时刻自动换新的一天 */
+  private scheduleDayChange() {
+    clearTimeout(this.dayTimer);
+    if (!this.enabled) {
+      return;
+    }
+    const delay = dayEnd(Date.now(), this.settings().dayStartHour) - Date.now() + 1000;
+    this.dayTimer = setTimeout(() => this.ensureToday(), Math.max(delay, 1000));
+  }
+
+  private onConfigChange(e: vscode.ConfigurationChangeEvent) {
+    if (e.affectsConfiguration('codevocab.review.targetRetention')) {
+      this.scheduler = this.createScheduler();
+    }
+    if (e.affectsConfiguration('codevocab.daily.enabled') || e.affectsConfiguration('codevocab.daily.dayStartHour')) {
+      this.ensureToday();
+      this.refresh();
+      return;
+    }
+    const plan = this.today();
+    if (!plan) {
+      // 比如从「程序员易读错词」切到了可以听写的单词本
+      if (e.affectsConfiguration('codevocab')) {
+        this.ensureToday();
+        this.refresh();
+      }
+      return;
+    }
+    const bookChanged =
+      (e.affectsConfiguration('codevocab.daily.wordbook') ||
+        e.affectsConfiguration('codevocab.builtinWordbook') ||
+        e.affectsConfiguration('codevocab.wordbookPath')) &&
+      this.taskBook() !== plan.book;
+    const amountChanged = ['newWords', 'maxReviews', 'maxTotal', 'order'].some((k) =>
+      e.affectsConfiguration(`codevocab.daily.${k}`),
+    );
+    if (bookChanged || amountChanged) {
+      void this.offerRegenerate(bookChanged);
+    }
+  }
+
+  private async offerRegenerate(bookChanged: boolean) {
+    const what = bookChanged ? `每日任务的单词本换成了「${this.bookName(this.taskBook())}」` : '每日任务的设置改了';
+    const choice = await vscode.window.showInformationMessage(
+      `CodeVocab：${what}，从明天开始生效。`,
+      '现在重新生成今日任务',
+    );
+    if (choice) {
+      await this.regenerate();
+    }
+  }
+
+  private bookName(id: string): string {
+    return BUILTIN_BOOKS[id] ?? id.replace(/^custom:/, '');
+  }
+}

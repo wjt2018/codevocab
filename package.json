@@ -99,6 +99,27 @@
         "command": "codevocab.selectWordbook",
         "title": "选择单词本…",
         "category": "CodeVocab"
+      },
+      {
+        "command": "codevocab.showDaily",
+        "title": "今日任务…",
+        "category": "CodeVocab",
+        "icon": "$(checklist)"
+      },
+      {
+        "command": "codevocab.togglePlayMode",
+        "title": "切换播放范围（今日任务 / 整本单词本）",
+        "category": "CodeVocab"
+      },
+      {
+        "command": "codevocab.moreNewWords",
+        "title": "再来 10 个新词",
+        "category": "CodeVocab"
+      },
+      {
+        "command": "codevocab.regenerateDaily",
+        "title": "重新生成今日任务",
+        "category": "CodeVocab"
       }
     ],
     "keybindings": [
@@ -223,6 +244,88 @@
           "type": "boolean",
           "default": false,
           "description": "在状态栏中显示音标（英式和美式两种，使用「程序员易读错词」时建议开启）。"
+        },
+        "codevocab.daily.enabled": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "开启每日任务：每天从任务单词本里抽一批新词，加上到期要复习的词，默认只在这些词里播放。关闭后和 0.3.0 的行为完全一样。"
+        },
+        "codevocab.daily.wordbook": {
+          "type": "string",
+          "default": "",
+          "enum": [
+            "",
+            "programmer",
+            "business",
+            "cet4",
+            "cet6",
+            "kaoyan",
+            "ielts",
+            "toefl",
+            "gre",
+            "gaokao",
+            "zhongkao"
+          ],
+          "enumItemLabels": [
+            "跟随当前播放的单词本",
+            "程序员词汇",
+            "商务英语",
+            "大学英语四级",
+            "大学英语六级",
+            "考研",
+            "雅思 IELTS",
+            "托福 TOEFL",
+            "GRE",
+            "高考",
+            "中考"
+          ],
+          "markdownDescription": "每日新词从哪本单词本里抽。默认跟随当前播放的单词本（包括自定义单词本）。「程序员易读错词」只能播放，不能用作每日任务。当天修改，第二天生效。"
+        },
+        "codevocab.daily.newWords": {
+          "type": "number",
+          "default": 20,
+          "minimum": 0,
+          "maximum": 200,
+          "markdownDescription": "每天的新词数。0 表示只复习。当天修改，第二天生效。"
+        },
+        "codevocab.daily.maxReviews": {
+          "type": "number",
+          "default": 100,
+          "minimum": 0,
+          "markdownDescription": "每天最多复习多少个词，超出的顺延到第二天。"
+        },
+        "codevocab.daily.maxTotal": {
+          "type": "number",
+          "default": 120,
+          "minimum": 1,
+          "markdownDescription": "每天新词和复习词的总数上限。复习的词多时，新词会自动减少。"
+        },
+        "codevocab.daily.order": {
+          "type": "string",
+          "default": "random",
+          "enum": [
+            "random",
+            "sequential"
+          ],
+          "enumItemLabels": [
+            "随机",
+            "按单词本顺序"
+          ],
+          "markdownDescription": "新词的抽取方式。随机抽取时同一天重启 VS Code 抽到的是同一批。"
+        },
+        "codevocab.daily.dayStartHour": {
+          "type": "number",
+          "default": 4,
+          "minimum": 0,
+          "maximum": 23,
+          "markdownDescription": "每天几点（本地时间）换新的一天。默认凌晨 4 点，熬夜到 3 点还算前一天。"
+        },
+        "codevocab.review.targetRetention": {
+          "type": "number",
+          "default": 0.9,
+          "minimum": 0.8,
+          "maximum": 0.95,
+          "markdownDescription": "复习时希望记住的比例（FSRS 的目标保持率），0.8–0.95。越高复习越频繁。"
         }
       }
     },
@@ -241,6 +344,26 @@
           "type": "webview",
           "id": "codevocab.player",
           "name": "发音"
+        }
+      ]
+    },
+    "menus": {
+      "commandPalette": [
+        {
+          "command": "codevocab.showDaily",
+          "when": "config.codevocab.daily.enabled"
+        },
+        {
+          "command": "codevocab.togglePlayMode",
+          "when": "config.codevocab.daily.enabled"
+        },
+        {
+          "command": "codevocab.moreNewWords",
+          "when": "config.codevocab.daily.enabled"
+        },
+        {
+          "command": "codevocab.regenerateDaily",
+          "when": "config.codevocab.daily.enabled"
         }
       ]
     }

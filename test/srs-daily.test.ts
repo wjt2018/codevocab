@@ -16,6 +16,7 @@ import {
   mergeDaily,
   parseDaily,
   pickNewWords,
+  regenerateDaily,
   remaining,
   saveDaily,
   seededRandom,
@@ -119,12 +120,34 @@ test('再来 N 个：追加不重复的新词，可以复现', () => {
   assert.deepEqual(appendNewWords(plan, BOOK, new Map(), 10, 'random'), more);
 });
 
-test('计划是否过期：换日期或换词库', () => {
+test('计划是否过期：只看日期，换词库要等明天或手动重新生成', () => {
   const plan = generateDaily(input());
-  assert.equal(isStale(plan, NOW, 'cet4', 4), false);
-  assert.equal(isStale(plan, local(2026, 12, 2, 4), 'cet4', 4), true);
-  assert.equal(isStale(plan, NOW, 'cet6', 4), true);
-  assert.equal(isStale(undefined, NOW, 'cet4', 4), true);
+  assert.equal(isStale(plan, NOW, 4), false);
+  assert.equal(isStale(plan, local(2026, 12, 2, 3), 4), false);
+  assert.equal(isStale(plan, local(2026, 12, 2, 4), 4), true);
+  assert.equal(isStale(undefined, NOW, 4), true);
+});
+
+test('重新生成：已听写的词保留，其余按新设置重抽', () => {
+  const old = markDone(generateDaily(input()), generateDaily(input()).newWords[0]);
+  const kept = old.newWords[0];
+  const cards: [string, CardRecord][] = [[kept, card({ due: NOW + 3 * DAY })]];
+  const fresh = regenerateDaily(old, input({ book: 'cet6', bookWords: ['x', 'y', 'z'], cards }));
+  assert.equal(fresh.book, 'cet6');
+  assert.equal(fresh.newWords[0], kept);
+  assert.deepEqual(fresh.newWords.slice(1).sort(), ['x', 'y', 'z']);
+  assert.deepEqual(fresh.done, [kept]);
+  // 不是同一天时就是全新的计划
+  assert.deepEqual(regenerateDaily(old, input({ now: NOW + DAY })), generateDaily(input({ now: NOW + DAY })));
+});
+
+test('重新生成后用 replace 保存，旧词不会被合并回来', async () => {
+  const data = new Map<string, unknown>();
+  const memento: Memento = { get: <T>(k: string) => data.get(k) as T | undefined, update: async (k, v) => void data.set(k, v) };
+  const old: DailyV1 = { date: '2026-12-01', book: 'cet4', newWords: ['a', 'b'], reviewWords: [], done: [] };
+  await saveDaily(memento, old);
+  await saveDaily(memento, { ...old, newWords: ['c'] }, true);
+  assert.deepEqual(loadDaily(memento)!.newWords, ['c']);
 });
 
 test('已听写标记和剩余列表：新词在前、复习词在后', () => {

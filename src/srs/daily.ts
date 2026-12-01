@@ -77,9 +77,12 @@ export function dayKey(now: number, dayStartHour: number): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
 
-/** 已存的计划是否需要重新生成：不是今天的，或者换了任务单词本 */
-export function isStale(plan: DailyV1 | undefined, now: number, book: string, dayStartHour: number): boolean {
-  return !plan || plan.date !== dayKey(now, dayStartHour) || plan.book !== book;
+/**
+ * 已存的计划是否需要重新生成：只看是不是今天的。
+ * 当天换了任务单词本或改了数量，按设计“明天生效”，由用户决定要不要手动重新生成。
+ */
+export function isStale(plan: DailyV1 | undefined, now: number, dayStartHour: number): boolean {
+  return !plan || plan.date !== dayKey(now, dayStartHour);
 }
 
 // ---------------------------------------------------------------------------
@@ -146,6 +149,24 @@ export function pickNewWords(
     return candidates.slice(0, count);
   }
   return sample(candidates, count, seededRandom(seed));
+}
+
+/**
+ * 重新生成今日任务：按当前设置重抽，已听写过的词保留在计划里。
+ * 保存时要用 replace，否则会和旧计划取并集，换掉的词又回来了。
+ */
+export function regenerateDaily(old: DailyV1 | undefined, input: DailyInput): DailyV1 {
+  const fresh = generateDaily(input);
+  if (!old || old.date !== fresh.date) {
+    return fresh;
+  }
+  const done = new Set(old.done);
+  return {
+    ...fresh,
+    newWords: union(old.newWords.filter((w) => done.has(w)), fresh.newWords),
+    reviewWords: union(old.reviewWords.filter((w) => done.has(w)), fresh.reviewWords),
+    done: old.done,
+  };
 }
 
 /** “再来 N 个”：追加新词到今日计划，返回新的计划 */
@@ -225,9 +246,9 @@ export function loadDaily(memento: Memento): DailyV1 | undefined {
   return parseDaily(memento.get(DAILY_KEY));
 }
 
-/** 写入今日计划：先和存储里的合并，返回合并后的计划 */
-export async function saveDaily(memento: Memento, plan: DailyV1): Promise<DailyV1> {
-  const merged = mergeDaily(loadDaily(memento), plan);
+/** 写入今日计划：默认先和存储里的合并，返回实际写入的计划。replace 为 true 时直接覆盖 */
+export async function saveDaily(memento: Memento, plan: DailyV1, replace = false): Promise<DailyV1> {
+  const merged = replace ? plan : mergeDaily(loadDaily(memento), plan);
   await memento.update(DAILY_KEY, merged);
   return merged;
 }

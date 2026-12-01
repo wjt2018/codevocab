@@ -3,6 +3,7 @@
  * 插件发来 speak / stop / show 消息，网页读完一个单词后回复 done。
  * 面板里的跳转控件发送 jump / jumpIndex / goTo 消息给插件，
  * 单词本下拉框发送 selectBook / importBook 消息给插件。
+ * 开启每日任务时，播放范围切换发送 playMode 消息给插件。
  */
 export function getWebviewHtml(nonce: string): string {
   return /* html */ `<!DOCTYPE html>
@@ -49,12 +50,21 @@ export function getWebviewHtml(nonce: string): string {
     border: 1px solid var(--vscode-dropdown-border, transparent);
   }
   .book select:focus { outline: 1px solid var(--vscode-focusBorder); }
+  .mode { display: inline-flex; margin-left: 8px; }
+  .mode[hidden] { display: none; }
+  .mode button { margin-top: 0; padding: 3px 10px; border-radius: 0; }
+  .mode button:first-child { border-radius: 2px 0 0 2px; }
+  .mode button:last-child { border-radius: 0 2px 2px 0; }
 </style>
 </head>
 <body>
   <div class="book">
     <label for="book" class="muted">单词本</label>
     <select id="book" title="切换单词本"></select>
+    <span class="mode" id="mode" hidden>
+      <button id="modeDaily" class="secondary" title="只在今日任务的词里循环播放">今日任务</button>
+      <button id="modeBook" class="secondary" title="按顺序播放整本单词本">整本单词本</button>
+    </span>
   </div>
   <div class="word"><span id="word">—</span><span class="phonetic" id="phonetic"></span></div>
   <div class="meaning" id="meaning"></div>
@@ -216,8 +226,27 @@ export function getWebviewHtml(nonce: string): string {
     $('meaning').textContent = w ? (w.detail || [w.pos, w.meaning].filter(Boolean).join(' ')) : '';
     $('definition').textContent = w && w.definition_en ? w.definition_en : '';
     $('definition').hidden = !(w && w.definition_en);
-    $('progress').textContent = w ? (m.playing ? '▶ 播放中' : '⏸ 已暂停') + (m.muted ? ' · 🔇 静音' : '') + ' · 第 ' + (m.index + 1) + ' / ' + m.total + ' 个' : '';
+    const scope = m.daily && m.daily.active ? '今日任务 ' : '';
+    $('progress').textContent = w ? (m.playing ? '▶ 播放中' : '⏸ 已暂停') + (m.muted ? ' · 🔇 静音' : '') + ' · ' + scope + '第 ' + (m.index + 1) + ' / ' + m.total + ' 个' : '';
+    renderMode(m.daily);
   }
+
+  // ---- 播放范围：今日任务 / 整本单词本（每日任务未开启时不显示） ----
+  function renderMode(daily) {
+    $('mode').hidden = !daily;
+    if (!daily) return;
+    const active = daily.active;
+    $('modeDaily').className = active ? '' : 'secondary';
+    $('modeBook').className = active ? 'secondary' : '';
+    $('modeDaily').textContent = daily.reason ? '今日任务' : '今日任务 ' + daily.done + '/' + daily.total;
+    $('modeDaily').title = daily.reason || '只在今日任务的词里循环播放（已听写 ' + daily.done + ' / ' + daily.total + '）';
+  }
+  $('modeDaily').addEventListener('click', () => {
+    if (lastShow && lastShow.daily && !lastShow.daily.active) vscode.postMessage({ type: 'playMode', mode: 'daily' });
+  });
+  $('modeBook').addEventListener('click', () => {
+    if (lastShow && lastShow.daily && lastShow.daily.active) vscode.postMessage({ type: 'playMode', mode: 'book' });
+  });
 
   window.addEventListener('message', (e) => {
     const m = e.data;
