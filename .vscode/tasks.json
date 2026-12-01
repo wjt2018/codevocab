@@ -28,13 +28,13 @@
         "owner": "esbuild",
         "fileLocation": "relative",
         "pattern": [
-          { "regexp": "^✘ \[ERROR\] (.*)$", "message": 1 },
-          { "regexp": "^\s+(.*):(\d+):(\d+):$", "file": 1, "line": 2, "column": 3 }
+          { "regexp": "^✘ \\[ERROR\\] (.*)$", "message": 1 },
+          { "regexp": "^\\s+(.*):(\\d+):(\\d+):$", "file": 1, "line": 2, "column": 3 }
         ],
         "background": {
-          "activeBegins": true,
-          "beginsPattern": "^\[watch\] build started",
-          "endsPattern": "^\[watch\] build finished"
+          "activeOnStart": true,
+          "beginsPattern": "^\\[watch\\] build started",
+          "endsPattern": "^\\[watch\\] build finished"
         }
       }
     }
