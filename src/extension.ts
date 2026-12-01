@@ -1,42 +1,18 @@
 import * as vscode from 'vscode';
-import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { randomBytes } from 'crypto';
 import { getWebviewHtml } from './webview';
 import { builtinProgressKey, fileProgressKey, planProgressMigration } from './progress';
-
-interface Word {
-  word: string;
-  /** 英式音标（内置词库来自 ECDICT）；自定义单词本里不区分英美时也写在这里 */
-  phonetic?: string;
-  /** 美式音标（内置词库来自 CMUdict） */
-  phonetic_us?: string;
-  pos?: string;
-  /** 简短释义：显示在状态栏，也用于朗读 */
-  meaning: string;
-  /** 完整释义（可多行）：显示在悬停提示和发音面板里 */
-  detail?: string;
-  /** 英文释义（可多行）：只显示在悬停提示和发音面板里，不显示在状态栏 */
-  definition_en?: string;
-  /** 朗读文本：系统语音直接读单词可能读错时（如 Nginx），改为朗读这段文本 */
-  speak?: string;
-}
-
-/** 内置单词本，数据由 scripts/build_wordbooks.py 从 ECDICT 生成 */
-const BUILTIN_BOOKS: Record<string, string> = {
-  programmer: '程序员词汇',
-  business: '商务英语',
-  mispronounced: '程序员易读错词',
-  cet4: '大学英语四级',
-  cet6: '大学英语六级',
-  kaoyan: '考研',
-  ielts: '雅思 IELTS',
-  toefl: '托福 TOEFL',
-  gre: 'GRE',
-  gaokao: '高考',
-  zhongkao: '中考',
-};
+import {
+  BUILTIN_BOOKS,
+  DEFAULT_BOOK,
+  Word,
+  customBookId,
+  formatPhonetic,
+  normalizeBuiltinBook,
+  parseWordbookFile,
+} from './wordbook';
 
 /** Webview -> 插件 的消息 */
 type FromWebview =
@@ -57,9 +33,6 @@ type FromWebview =
   | { type: 'selectBook'; book: string }
   /** 面板单词本下拉框：从文件导入 */
   | { type: 'importBook' };
-/** 首次安装时默认使用的单词本 */
-const DEFAULT_BOOK = 'programmer';
-
 const VIEW_ID = 'codevocab.player';
 /** 一个单词如果 30 秒还没读完，就认为卡住了，直接跳到下一个 */
 const WATCHDOG_MS = 30_000;
@@ -403,15 +376,14 @@ class Player implements vscode.Disposable {
     }
   }
 
-  /** 当前单词本：内置的返回 key，自定义的返回 'custom' */
+  /** 当前单词本：内置的返回词库 id，自定义的返回 `custom:<文件名>` */
   private currentBook(): { id: string; name: string } {
     const cfg = this.cfg();
     const custom = cfg.get<string>('wordbookPath', '').trim();
     if (custom) {
-      return { id: 'custom', name: path.basename(custom) };
+      return { id: customBookId(custom), name: path.basename(custom) };
     }
-    const book = cfg.get<string>('builtinWordbook', DEFAULT_BOOK);
-    const id = book in BUILTIN_BOOKS ? book : DEFAULT_BOOK;
+    const id = normalizeBuiltinBook(cfg.get<string>('builtinWordbook', DEFAULT_BOOK));
     return { id, name: BUILTIN_BOOKS[id] };
   }
 
@@ -563,16 +535,13 @@ class Player implements vscode.Disposable {
 
   private load() {
     const configured = this.cfg().get<string>('wordbookPath', '').trim();
-    let builtin = this.cfg().get<string>('builtinWordbook', DEFAULT_BOOK);
-    if (!(builtin in BUILTIN_BOOKS)) {
-      builtin = DEFAULT_BOOK;
-    }
+    const builtin = normalizeBuiltinBook(this.cfg().get<string>('builtinWordbook', DEFAULT_BOOK));
     const file = configured
       ? resolvePath(configured)
       : path.join(this.ctx.extensionPath, 'wordbooks', `${builtin}.json`);
     this.progressKey = configured ? fileProgressKey(file) : builtinProgressKey(builtin);
     try {
-      this.words = parseWordbook(file);
+      this.words = parseWordbookFile(file);
     } catch (e) {
       this.words = [];
       vscode.window.showErrorMessage(`CodeVocab：无法读取单词本 ${file}：${(e as Error).message}`);
@@ -650,18 +619,6 @@ function accent(cfg: vscode.WorkspaceConfiguration): 'en-US' | 'en-GB' {
   return cfg.get<string>('accent', 'en-US') === 'en-GB' ? 'en-GB' : 'en-US';
 }
 
-/** 音标显示文本：两种都有时写成「英 /…/ 美 /…/」，只有一种时直接显示（只有美式时标上“美”） */
-function formatPhonetic(w: Word): string {
-  const { phonetic: gb, phonetic_us: us } = w;
-  if (gb && us && gb !== us) {
-    return `英 ${gb} 美 ${us}`;
-  }
-  if (gb) {
-    return gb;
-  }
-  return us ? `美 ${us}` : '';
-}
-
 /** 把 "500"、"#500"、"50%" 解析成单词下标（从 0 开始），不是位置就返回 undefined */
 function parsePosition(value: string, total: number): number | undefined {
   const percent = /^(\d+(?:\.\d+)?)\s*%$/.exec(value);
@@ -700,45 +657,4 @@ function resolvePath(p: string): string {
     }
   }
   return p;
-}
-
-/**
- * 支持两种格式：
- * - JSON：[{ "word": "abandon", "phonetic": "/əˈbændən/", "phonetic_us": "/əˈbændən/", "pos": "v.", "meaning": "放弃" }]
- *   phonetic 是英式音标（不区分英美时也写在这里），phonetic_us 是美式音标，都可以省略；
- *   还可以有 detail（完整中文释义）、definition_en（英文释义）、speak（朗读文本），多行用 \n 分隔
- * - CSV / TSV / TXT：每行「单词,词性,释义」或「单词,释义」，# 开头的行是注释
- */
-function parseWordbook(file: string): Word[] {
-  const text = fs.readFileSync(file, 'utf8').replace(/^﻿/, '');
-  let raw: Partial<Word>[];
-  if (file.toLowerCase().endsWith('.json')) {
-    const data = JSON.parse(text);
-    if (!Array.isArray(data)) {
-      throw new Error('JSON 单词本必须是一个数组');
-    }
-    raw = data;
-  } else {
-    raw = text
-      .split(/\r?\n/)
-      .map((line) => line.trim())
-      .filter((line) => line && !line.startsWith('#'))
-      .map((line) => {
-        const sep = line.includes('\t') ? '\t' : ',';
-        const [word, second = '', ...rest] = line.split(sep);
-        return rest.length ? { word, pos: second, meaning: rest.join(sep) } : { word, meaning: second };
-      });
-  }
-  return raw
-    .filter((w) => w && typeof w.word === 'string' && w.word.trim())
-    .map((w) => ({
-      word: String(w.word).trim(),
-      phonetic: w.phonetic ? String(w.phonetic).trim() : undefined,
-      phonetic_us: w.phonetic_us ? String(w.phonetic_us).trim() : undefined,
-      pos: w.pos ? String(w.pos).trim() : undefined,
-      meaning: String(w.meaning ?? '').trim(),
-      detail: w.detail ? String(w.detail).trim() : undefined,
-      definition_en: w.definition_en ? String(w.definition_en).trim() : undefined,
-      speak: w.speak ? String(w.speak).trim() : undefined,
-    }));
 }

@@ -174,7 +174,7 @@ export function getWebviewHtml(nonce: string): string {
 
     const custom = document.createElement('optgroup');
     custom.label = '自定义';
-    if (book.id === 'custom') custom.appendChild(new Option('📄 ' + book.name, 'custom'));
+    if (book.id.startsWith('custom:')) custom.appendChild(new Option('📄 ' + book.name, book.id));
     custom.appendChild(new Option('📂 从文件导入…', 'import'));
     select.appendChild(custom);
 
