@@ -33,4 +33,5 @@
 - 以后再加运行时依赖不需要额外处理。
 - 单文件加载比多文件快，插件激活更快。
 - 构建链多了一个工具。调试需要生成 sourcemap，`.vscodeignore` 已经排除了 `**/*.map`，发布包不受影响。
-- 单元测试（`node:test`）直接跑 `src/srs/` 下的模块，不经过 esbuild。
+- 单元测试（`node:test`）直接跑 `src/srs/` 下的模块，不经过 esbuild：`tsconfig.test.json` 把被测模块和 `test/` 编译到 `out-test/` 再运行。
+- `ts-fsrs` 固定在 5.2.3。6.x 要求 Node 24，而 `engines.vscode` 是 `^1.85.0`，VS Code 1.85 自带 Node 18；esbuild 的 `target` 也设为 `node18`。以后提高最低 VS Code 版本时再考虑升级。

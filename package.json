@@ -246,16 +246,23 @@
     }
   },
   "scripts": {
-    "vscode:prepublish": "npm run compile",
-    "compile": "tsc -p ./",
-    "watch": "tsc -watch -p ./",
+    "vscode:prepublish": "npm run typecheck && node scripts/esbuild.js --production",
+    "compile": "npm run typecheck && node scripts/esbuild.js",
+    "typecheck": "tsc -p ./ --noEmit",
+    "watch:esbuild": "node scripts/esbuild.js --watch",
+    "watch:tsc": "tsc -p ./ --noEmit --watch",
+    "test": "tsc -p tsconfig.test.json && node --test \"out-test/test/**/*.test.js\"",
     "package": "node scripts/marketplace-readme.js && vsce package --readme-path build/README.md"
   },
   "devDependencies": {
     "@types/node": "^20.0.0",
     "@types/vscode": "~1.85.0",
     "@vscode/vsce": "^4.1.1",
+    "esbuild": "0.28.2",
     "ovsx": "^1.4.0",
     "typescript": "^5.4.0"
+  },
+  "dependencies": {
+    "ts-fsrs": "5.2.3"
   }
 }

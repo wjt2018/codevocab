@@ -2,12 +2,41 @@
   "version": "2.0.0",
   "tasks": [
     {
-      "type": "npm",
-      "script": "watch",
-      "problemMatcher": "$tsc-watch",
-      "isBackground": true,
+      // F5 时运行：同时监听类型检查（tsc）和打包（esbuild）
+      "label": "watch",
+      "dependsOn": ["npm: watch:tsc", "npm: watch:esbuild"],
+      "dependsOrder": "parallel",
       "presentation": { "reveal": "never" },
       "group": { "kind": "build", "isDefault": true }
+    },
+    {
+      "type": "npm",
+      "script": "watch:tsc",
+      "problemMatcher": "$tsc-watch",
+      "isBackground": true,
+      "presentation": { "group": "watch", "reveal": "never" },
+      "group": "build"
+    },
+    {
+      "type": "npm",
+      "script": "watch:esbuild",
+      "isBackground": true,
+      "presentation": { "group": "watch", "reveal": "never" },
+      "group": "build",
+      // 对应 scripts/esbuild.js 里 problem-reporter 的输出格式
+      "problemMatcher": {
+        "owner": "esbuild",
+        "fileLocation": "relative",
+        "pattern": [
+          { "regexp": "^✘ \[ERROR\] (.*)$", "message": 1 },
+          { "regexp": "^\s+(.*):(\d+):(\d+):$", "file": 1, "line": 2, "column": 3 }
+        ],
+        "background": {
+          "activeBegins": true,
+          "beginsPattern": "^\[watch\] build started",
+          "endsPattern": "^\[watch\] build finished"
+        }
+      }
     }
   ]
 }
