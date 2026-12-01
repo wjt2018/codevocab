@@ -37,7 +37,9 @@ type FromPage =
   | { type: 'overview' }
   | { type: 'moreNewWords' }
   /** 网页发现系统里没有英文语音，改成看中文写英文 */
-  | { type: 'noVoice' };
+  | { type: 'noVoice' }
+  /** 用户手动切换题型 */
+  | { type: 'setKind'; kind: 'listen' | 'read' };
 
 type Screen = 'overview' | 'dictation' | 'result';
 
@@ -48,6 +50,8 @@ export class StudyCenter implements vscode.Disposable {
   private screen: Screen = 'overview';
   private session: DictationSession | undefined;
   private kind: QuestionKind = 'listen';
+  /** 为什么是看中文写英文：发音面板静音、系统没有英文语音，或用户自己选的 */
+  private kindReason: 'muted' | 'noVoice' | 'chosen' | null = null;
   /** 当前这道题最近一次的反馈，网页重建时要能恢复 */
   private feedback: SubmitResult | undefined;
   private hintText = '';
@@ -120,6 +124,7 @@ export class StudyCenter implements vscode.Disposable {
     this.player.suspend();
     this.session = new DictationSession(items, { practice });
     this.kind = this.player.muted() ? 'read' : 'listen';
+    this.kindReason = this.player.muted() ? 'muted' : null;
     this.feedback = undefined;
     this.hintText = '';
     this.screen = 'dictation';
@@ -262,6 +267,12 @@ export class StudyCenter implements vscode.Disposable {
         break;
       case 'noVoice':
         this.kind = 'read';
+        this.kindReason = 'noVoice';
+        this.postState();
+        break;
+      case 'setKind':
+        this.kind = m.kind;
+        this.kindReason = m.kind === 'read' ? 'chosen' : null;
         this.postState();
         break;
     }
@@ -295,6 +306,7 @@ export class StudyCenter implements vscode.Disposable {
               ...session.progress,
               practice: session.practice,
               kind: this.kind,
+              kindReason: this.kindReason,
               meaning: maskAnswer(item.meaning, [item.word, ...(item.variants ?? [])]),
               pos: item.pos ?? '',
               speak: item.speak || item.word,

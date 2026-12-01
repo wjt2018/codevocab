@@ -961,13 +961,12 @@ class Player implements vscode.Disposable {
     const c = this.daily.counts();
     const done = c.newDone + c.reviewDone;
     const total = c.newTotal + c.reviewTotal;
-    const allDone = total > 0 && done >= total;
-    item.text = allDone ? '$(pass) 今日完成' : `$(checklist) ${done}/${total}`;
-    // 设计：点击开始听写；全部完成后打开学习中心
-    item.command = allDone ? 'codevocab.openStudyCenter' : 'codevocab.startDictation';
+    item.text = total > 0 && done >= total ? '$(pass) 今日完成' : `$(checklist) ${done}/${total}`;
+    // 点击打开今日任务列表，列表第一项是「开始听写」；直接听写用 Ctrl+Alt+D
+    item.command = 'codevocab.showDaily';
     item.tooltip =
       `今日任务：新词 ${c.newDone}/${c.newTotal}，复习 ${c.reviewDone}/${c.reviewTotal}\n` +
-      (allDone ? '点击打开学习中心' : '点击开始听写（Ctrl+Alt+D）');
+      '点击查看今日任务 · Ctrl+Alt+D 开始听写';
     item.show();
   }
 }

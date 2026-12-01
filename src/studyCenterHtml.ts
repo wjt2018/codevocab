@@ -98,7 +98,7 @@ export function getStudyCenterHtml(nonce: string): string {
     <span id="progress" class="muted"></span>
     <button id="exit" class="secondary" style="margin-left:12px" title="Esc">退出</button>
   </div>
-  <div class="kindLabel" id="kindLabel"></div>
+  <div class="kindLabel"><span id="kindLabel"></span> <button id="switchKind" class="secondary" style="margin-left:8px;padding:2px 8px;font-size:.95em"></button></div>
   <div class="prompt"><span class="pos" id="pos"></span><span id="meaning"></span></div>
   <div class="buttons" id="audioButtons" style="margin-top:8px">
     <button id="replay" class="secondary" title="Ctrl+Space">🔊 重播</button>
@@ -142,6 +142,7 @@ export function getStudyCenterHtml(nonce: string): string {
   let autoNext = null;       // 答对后自动进入下一题的定时器
   let spokenReveal = null;   // 已经为哪道题朗读过答案
   let noVoiceSent = false;
+  let lastKind = null;       // 上次渲染时的题型，切换到听音写词时要重新朗读
   const alive = new Set();   // 保留 utterance 引用，避免被回收后 onend 不触发
 
   // ---- 朗读 ----
@@ -232,7 +233,18 @@ export function getStudyCenterHtml(nonce: string): string {
     $('barFill').style.width = Math.round(((q.index - (q.answered ? 0 : 1)) / q.total) * 100) + '%';
     $('progress').textContent = (q.retest ? '组末重考 ' : '') + q.index + ' / ' + q.total + (q.practice ? ' · 练习' : '');
     const listen = q.kind === 'listen';
-    $('kindLabel').textContent = q.retest ? '再写一遍刚才写错的词（不改变评分）' : listen ? '听音写词' : '看中文写英文';
+    const REASONS = { muted: '（发音面板已静音）', noVoice: '（系统里没有找到英文语音）', chosen: '' };
+    $('kindLabel').textContent =
+      (q.retest ? '组末重考，不改变评分 · ' : '') + (listen ? '听音写词' : '看中文写英文' + (REASONS[q.kindReason] || ''));
+    $('switchKind').textContent = listen ? '改为看中文写英文' : '🔊 改为听音写词';
+    $('switchKind').hidden = q.answered;
+    // 刚从看中文写英文切到听音写词：重新计时并朗读
+    const switchedToListen = !isNew && lastKind === 'read' && listen && !q.answered;
+    lastKind = q.kind;
+    if (switchedToListen) {
+      startAt = null;
+      if (unlocked) speakQuestion();
+    }
     $('pos').textContent = q.pos;
     $('meaning').textContent = q.meaning;
     $('audioButtons').hidden = !listen;
@@ -369,6 +381,10 @@ export function getStudyCenterHtml(nonce: string): string {
 
   $('submitBtn').addEventListener('click', submitOrNext);
   $('hintBtn').addEventListener('click', () => post({ type: 'hint' }));
+  $('switchKind').addEventListener('click', () => {
+    unlock();
+    post({ type: 'setKind', kind: S.question.kind === 'listen' ? 'read' : 'listen' });
+  });
   $('skipBtn').addEventListener('click', () => post({ type: 'skip', elapsedMs: elapsed() }));
   $('exit').addEventListener('click', () => post({ type: 'exit' }));
   $('replay').addEventListener('click', () => { unlock(); say(S.question.speak, false); $('answer').focus(); });
