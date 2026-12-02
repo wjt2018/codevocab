@@ -9,6 +9,8 @@ export const CARDS_KEY = 'codevocab.cards.v1';
 export const FLAG_EXCLUDED = 1;
 /** 卡片位标记：收藏 */
 export const FLAG_STARRED = 2;
+/** 卡片位标记：上次听音选义选错了，下次复习还出听音选义，选对一次后去掉（0.5.0） */
+export const FLAG_CHOICE_AGAIN = 4;
 
 /** 内存里的卡片。时间都是毫秒时间戳，存储时压成分钟。 */
 export interface CardRecord {
@@ -26,7 +28,7 @@ export interface CardRecord {
   lastReview: number;
   /** 首次来源词库 id，只用于复习列表筛选 */
   book: string;
-  /** 位标记：FLAG_EXCLUDED、FLAG_STARRED */
+  /** 位标记：FLAG_EXCLUDED、FLAG_STARRED、FLAG_CHOICE_AGAIN */
   flags: number;
 }
 

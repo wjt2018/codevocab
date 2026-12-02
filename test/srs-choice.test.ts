@@ -1,6 +1,18 @@
 import { test } from 'node:test';
 import * as assert from 'node:assert/strict';
-import { CHOICE_COUNT, ChoiceSource, buildChoices, meaningSenses, meaningsOverlap, posGroup, reshuffle } from '../src/srs/choice';
+import {
+  CHOICE_COUNT,
+  ChoiceSource,
+  buildChoices,
+  flagsAfterAnswer,
+  meaningSenses,
+  meaningsOverlap,
+  posGroup,
+  prefersChoice,
+  reshuffle,
+} from '../src/srs/choice';
+import { Grade } from '../src/srs/scheduler';
+import { CardRecord, FLAG_CHOICE_AGAIN, FLAG_EXCLUDED } from '../src/srs/store';
 
 /** 可复现的伪随机数 */
 function seeded(seed = 1): () => number {
@@ -104,4 +116,34 @@ test('重新打乱：正确答案跟着移动', () => {
     assert.deepEqual([...r.options].sort(), [...c.options].sort());
     assert.equal(r.options[r.answer], '部署');
   }
+});
+
+const card = (extra: Partial<CardRecord> = {}): CardRecord => ({
+  due: 0,
+  stability: 3,
+  difficulty: 5,
+  state: 2,
+  reps: 1,
+  lapses: 0,
+  lastReview: 0,
+  book: 'programmer',
+  flags: 0,
+  ...extra,
+});
+
+test('出听音选义：新词，或上次听音选义选错了；其他复习词出拼写', () => {
+  assert.equal(prefersChoice(undefined), true);
+  assert.equal(prefersChoice(card({ reps: 0, state: 0 })), true);
+  assert.equal(prefersChoice(card()), false);
+  assert.equal(prefersChoice(card({ flags: FLAG_CHOICE_AGAIN })), true);
+  assert.equal(prefersChoice(card({ flags: FLAG_EXCLUDED })), false);
+});
+
+test('听音选义选错打上标记，选对去掉；拼写题不改标记，其他标记保留', () => {
+  assert.equal(flagsAfterAnswer(0, 'choice', Grade.Again), FLAG_CHOICE_AGAIN);
+  assert.equal(flagsAfterAnswer(FLAG_CHOICE_AGAIN, 'choice', Grade.Good), 0);
+  assert.equal(flagsAfterAnswer(FLAG_EXCLUDED | FLAG_CHOICE_AGAIN, 'choice', Grade.Good), FLAG_EXCLUDED);
+  assert.equal(flagsAfterAnswer(FLAG_EXCLUDED, 'choice', Grade.Again), FLAG_EXCLUDED | FLAG_CHOICE_AGAIN);
+  assert.equal(flagsAfterAnswer(FLAG_CHOICE_AGAIN, 'spell', Grade.Again), FLAG_CHOICE_AGAIN);
+  assert.equal(flagsAfterAnswer(0, 'spell', Grade.Again), 0);
 });

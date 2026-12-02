@@ -20,8 +20,8 @@ import {
 } from './srs/daily';
 import { Grade, Scheduler } from './srs/scheduler';
 import { ReviewRow, buildReviewRows } from './srs/reviewList';
-import { buildChoices } from './srs/choice';
-import { DictationItem } from './srs/session';
+import { buildChoices, flagsAfterAnswer, prefersChoice } from './srs/choice';
+import { DictationItem, itemMode } from './srs/session';
 import { CardStore, cardKey } from './srs/store';
 import { BUILTIN_BOOKS, Word, bookDisplayName, formatPhonetic, isChoiceOnlyBook, misreadNote } from './wordbook';
 
@@ -187,8 +187,8 @@ export class DailyTask implements vscode.Disposable {
   }
 
   /**
-   * 词条做成题目。题型：还没听写过的新词出听音选义（先认得），之后复习出拼写题；
-   * 词条来自只出选择题的单词本（「程序员易读错词」）时始终出听音选义。
+   * 词条做成题目。题型：还没听写过的新词，或者上次听音选义选错了，出听音选义（先认得），
+   * 听音选义选对一次后复习出拼写题；词条来自只出选择题的单词本（「程序员易读错词」）时始终出听音选义。
    * 选项从词条所在的单词本里挑，凑不齐四个时改出拼写题。
    * sourceBook：词条是在哪本单词本里找到的；recordBook：结果记到哪本词库名下。
    */
@@ -199,7 +199,7 @@ export class DailyTask implements vscode.Disposable {
     if (choiceOnly) {
       item.note = misreadNote(word);
     }
-    if (choiceOnly || !card || card.reps === 0) {
+    if (choiceOnly || prefersChoice(card)) {
       const choices = buildChoices(word, this.library.get(sourceBook) ?? []);
       if (choices) {
         item.choices = choices;
@@ -244,7 +244,8 @@ export class DailyTask implements vscode.Disposable {
 
   /** 记一次听写结果：更新复习卡片；如果是今日任务里的词，标记为已听写 */
   async recordAnswer(item: DictationItem, grade: Grade, now = Date.now()): Promise<void> {
-    this.cards.set(item.key, this.scheduler.review(this.cards.get(item.key), grade, now, item.book));
+    const card = this.scheduler.review(this.cards.get(item.key), grade, now, item.book);
+    this.cards.set(item.key, { ...card, flags: flagsAfterAnswer(card.flags, itemMode(item), grade) });
     const plan = this.today();
     if (plan && (plan.newWords.includes(item.key) || plan.reviewWords.includes(item.key))) {
       this.setPlan(markDone(plan, item.key));

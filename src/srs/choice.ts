@@ -1,6 +1,9 @@
 // 听音选义：生成四个中文释义选项（一个正确答案加三个干扰项）。
 // 这个文件不依赖 vscode 模块。规则见 docs/design/0.4-daily-dictation.md「听写 · 题型」。
 
+import { Grade } from './scheduler';
+import { CardRecord, FLAG_CHOICE_AGAIN } from './store';
+
 /** 生成选项只用到词条的这几个字段 */
 export interface ChoiceSource {
   word: string;
@@ -17,6 +20,22 @@ export interface Choices {
 
 /** 一道选择题有几个选项 */
 export const CHOICE_COUNT = 4;
+
+/**
+ * 这个词该不该出听音选义（不算「程序员易读错词」这种始终出听音选义的单词本）：
+ * 还没听写过的新词，或者上次听音选义选错了。先认得，再考拼写。
+ */
+export function prefersChoice(card: CardRecord | undefined): boolean {
+  return !card || card.reps === 0 || (card.flags & FLAG_CHOICE_AGAIN) !== 0;
+}
+
+/** 答完一道题后卡片的位标记：听音选义选错就打上 FLAG_CHOICE_AGAIN，选对就去掉；拼写题不改 */
+export function flagsAfterAnswer(flags: number, mode: 'spell' | 'choice', grade: Grade): number {
+  if (mode !== 'choice') {
+    return flags;
+  }
+  return grade === Grade.Again ? flags | FLAG_CHOICE_AGAIN : flags & ~FLAG_CHOICE_AGAIN;
+}
 
 /**
  * 词性大类，比较“词性相同”时用：vt. / vi. / v. 都算动词。
