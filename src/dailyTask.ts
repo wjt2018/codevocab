@@ -11,6 +11,7 @@ import {
   appendNewWords,
   dayEnd,
   generateDaily,
+  dayKey,
   isStale,
   loadDaily,
   markDone,
@@ -22,6 +23,17 @@ import { Grade, Scheduler } from './srs/scheduler';
 import { ReviewRow, buildReviewRows } from './srs/reviewList';
 import { ForecastDay, dueForecast } from './srs/forecast';
 import { buildWordCurve } from './srs/curve';
+import {
+  RecordKind,
+  StatsStore,
+  applyAnswer,
+  applySession,
+  checkIn,
+  currentStreak,
+  heatmapDays,
+  statsFromLogs,
+  weekSummary,
+} from './srs/stats';
 import type { ReviewLogRow } from './srs/reviewLog';
 import { buildChoices, flagsAfterAnswer, prefersChoice } from './srs/choice';
 import { DictationItem, itemMode } from './srs/session';
@@ -51,6 +63,8 @@ export interface TodayWord {
 
 export class DailyTask implements vscode.Disposable {
   readonly cards: CardStore;
+  /** 打卡、每天听写词数、个人纪录 */
+  readonly stats: StatsStore;
   private scheduler: Scheduler;
   private plan: DailyV1 | undefined;
   /** 今日播放列表的缓存，计划或词库变了就清空 */
@@ -70,6 +84,7 @@ export class DailyTask implements vscode.Disposable {
     private readonly currentBook: () => string,
   ) {
     this.cards = new CardStore(ctx.globalState);
+    this.stats = new StatsStore(ctx.globalState);
     this.scheduler = this.createScheduler();
     this.plan = loadDaily(ctx.globalState);
     this.disposables.push(
@@ -294,6 +309,68 @@ export class DailyTask implements vscode.Disposable {
       this.setPlan(markDone(plan, item.key));
       await this.save();
     }
+  }
+
+  // ---- 统计 ----
+
+  /** 今天的学习日 */
+  todayKey(now = Date.now()): string {
+    return dayKey(now, this.settings().dayStartHour);
+  }
+
+  /**
+   * 记一次作答的统计，并检查今天有没有打卡：今日任务全部听写完就算打卡；
+   * 每日任务没开或今天没有任务时，听写过任意一个词也算。返回打破了哪些纪录
+   */
+  recordStats(item: DictationItem, grade: Grade, elapsedMs: number, now = Date.now()): Promise<RecordKind[]> {
+    const day = this.todayKey(now);
+    const plan = this.today();
+    const done = !plan || plan.newWords.length + plan.reviewWords.length === 0 || remaining(plan).length === 0;
+    return this.stats.update(day, (s) => {
+      const r = applyAnswer(s, { time: now, day, word: item.word, mode: itemMode(item), grade, elapsedMs });
+      return { stats: done ? checkIn(r.stats, day) : r.stats, result: r.broken };
+    });
+  }
+
+  /** 一组结束：更新单组最高正确率。返回打破了哪些纪录 */
+  recordSession(passed: number, total: number, now = Date.now()): Promise<RecordKind[]> {
+    return this.stats.update(this.todayKey(now), (s) => {
+      const r = applySession(s, now, passed, total);
+      return { stats: r.stats, result: r.broken };
+    });
+  }
+
+  /** 第一次用到统计时（新装或刚升级），用本机的作答日志补出以前的统计 */
+  async backfillStats(readLogs: () => Promise<ReviewLogRow[]>): Promise<void> {
+    if (!this.stats.isEmpty) {
+      return;
+    }
+    const logs = await readLogs();
+    // 读日志期间可能已经有统计了（比如刚听写了一个词，或者别的窗口补过了）
+    if (!this.stats.isEmpty || !logs.length) {
+      return;
+    }
+    await this.stats.update(this.todayKey(), (s) => ({
+      // 排在前面的写入（比如刚听写了一个词）已经有数据了，就不再补
+      stats: s.total ? s : statsFromLogs(logs, this.settings().dayStartHour),
+      result: null,
+    }));
+  }
+
+  /** 学习中心显示用的统计：连续打卡、本周小结、个人纪录、热力图 */
+  statsView(now = Date.now()) {
+    const s = this.stats.read();
+    const today = this.todayKey(now);
+    return {
+      today,
+      hasData: Object.keys(s.days).length > 0,
+      checkedToday: s.days[today]?.[2] === 1,
+      streak: currentStreak(s.days, today),
+      total: s.total,
+      records: s.records,
+      week: weekSummary(s.days, today),
+      heatmap: heatmapDays(s.days, today),
+    };
   }
 
   // ---- 生成与修改 ----

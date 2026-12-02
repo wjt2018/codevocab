@@ -12,6 +12,7 @@ import { ReviewLog } from './srs/reviewLog';
 import { exportStudyData, importStudyData } from './backupCommands';
 import { DAILY_KEY } from './srs/daily';
 import { CARDS_KEY, cardKey } from './srs/store';
+import { STATS_KEY } from './srs/stats';
 import { BUILTIN_BOOKS, DEFAULT_BOOK, Word, customBookId, formatPhonetic, normalizeBuiltinBook } from './wordbook';
 
 /** Webview -> 插件 的消息 */
@@ -64,7 +65,7 @@ export async function activate(context: vscode.ExtensionContext) {
   const oldUser = isOldUser(context);
   await migrateProgressKeys(context);
   // 卡片和今日计划随 Settings Sync 同步；播放进度、自定义单词本路径和设备有关，不同步
-  context.globalState.setKeysForSync([CARDS_KEY, DAILY_KEY]);
+  context.globalState.setKeysForSync([CARDS_KEY, DAILY_KEY, STATS_KEY]);
 
   const library = new WordbookLibrary(
     context.extensionPath,
@@ -74,6 +75,8 @@ export async function activate(context: vscode.ExtensionContext) {
   activeDaily = daily;
   const player = new Player(context, library, daily);
   const reviewLog = new ReviewLog(context.globalStorageUri.fsPath);
+  // 0.6.0 新增的统计：第一次启动时用作答日志补出以前的
+  void daily.backfillStats(() => reviewLog.readAll()).catch((e) => console.error('[CodeVocab] 补统计数据失败', e));
   const studyCenter = new StudyCenter(context, daily, reviewLog, {
     suspend: () => player.suspend(),
     resume: () => player.resume(),

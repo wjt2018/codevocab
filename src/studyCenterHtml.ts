@@ -63,6 +63,23 @@ export function getStudyCenterHtml(nonce: string): string {
   .fc line { stroke: var(--vscode-panel-border, rgba(128,128,128,.4)); }
   .fc .first, .legend .sw.first { fill: var(--vscode-charts-orange, #d18616); background: var(--vscode-charts-orange, #d18616); }
   .fc .stable, .legend .sw.stable { fill: var(--vscode-charts-blue, #3794ff); background: var(--vscode-charts-blue, #3794ff); }
+  /* 打卡热力图 */
+  .hm rect.cell { fill: var(--vscode-charts-green, #388a34); }
+  .hm rect.l0 { fill: var(--vscode-foreground); fill-opacity: .08; }
+  .hm rect.l1 { fill-opacity: .3; }
+  .hm rect.l2 { fill-opacity: .5; }
+  .hm rect.l3 { fill-opacity: .75; }
+  .hm rect.l4 { fill-opacity: 1; }
+  .hm rect.today { stroke: var(--vscode-focusBorder); stroke-width: 1.5; }
+  .legend .sw.hm0 { background: var(--vscode-foreground); opacity: .12; }
+  .legend .sw.hm1, .legend .sw.hm2, .legend .sw.hm3, .legend .sw.hm4 { background: var(--vscode-charts-green, #388a34); margin-left: 0; }
+  .legend .sw.hm1 { opacity: .3; } .legend .sw.hm2 { opacity: .5; } .legend .sw.hm3 { opacity: .75; }
+  .legend .sw.hm0 { margin-left: 4px; }
+  .legend.right { justify-content: flex-end; gap: 3px; }
+  #ovWeek { margin: 4px 0 0; }
+  .records { display: flex; flex-wrap: wrap; gap: 4px 24px; }
+  .records b { font-weight: 600; }
+  .log .rec { color: var(--vscode-charts-yellow, #bf8803); }
   .legend { display: flex; align-items: center; gap: 6px; font-size: .9em; margin-top: 4px; }
   .legend .sw { display: inline-block; width: 10px; height: 10px; margin-left: 12px; }
   .legend .sw:first-child { margin-left: 0; }
@@ -195,7 +212,9 @@ export function getStudyCenterHtml(nonce: string): string {
   <div id="ovStats" class="stats">
     <div class="stat"><div class="num" id="ovNew">0/0</div><div class="label">新词</div></div>
     <div class="stat"><div class="num" id="ovReview">0/0</div><div class="label">复习</div></div>
+    <div class="stat" id="ovStreakBox" hidden><div class="num" id="ovStreak">0</div><div class="label" id="ovStreakLabel">连续打卡（天）</div></div>
   </div>
+  <p class="muted" id="ovWeek" hidden></p>
   <p id="ovDone" class="ok" hidden>✔ 今日任务全部完成</p>
   <div class="buttons">
     <button id="ovStart">开始听写</button>
@@ -211,6 +230,15 @@ export function getStudyCenterHtml(nonce: string): string {
     <h2 class="group">未来 14 天要复习的词 <span class="muted" id="fcTotal"></span></h2>
     <div id="fcChart" class="fc"></div>
     <div class="legend muted"><span class="sw first"></span>第一次复习<span class="sw stable"></span>复习过的老词</div>
+  </div>
+  <div id="ovHeat" hidden>
+    <h2 class="group">最近一年 <span class="muted" id="hmTotal"></span></h2>
+    <div id="hmChart" class="fc hm"></div>
+    <div class="legend muted right">少<span class="sw hm0"></span><span class="sw hm1"></span><span class="sw hm2"></span><span class="sw hm3"></span><span class="sw hm4"></span>多</div>
+  </div>
+  <div id="ovRecords" hidden>
+    <h2 class="group">个人纪录</h2>
+    <div class="records" id="recList"></div>
   </div>
   <div id="ovWords"></div>
   <p class="muted" style="margin-top:24px">听写时：<kbd>Enter</kbd> 提交 / 继续 · <kbd>1</kbd>–<kbd>4</kbd> 选择 · <kbd>Ctrl</kbd>+<kbd>Space</kbd> 重播 · <kbd>Ctrl</kbd>+<kbd>H</kbd> 提示 · <kbd>Esc</kbd> 退出</p>
@@ -422,7 +450,90 @@ export function getStudyCenterHtml(nonce: string): string {
     $('ovCurrent').textContent = '听写当前单词：' + (o.current || '');
     $('ovLast').hidden = !S.result;
     renderForecast();
+    renderStats();
     renderTodayWords(o.words || [], c);
+  }
+
+  // ---- 打卡、每周小结、个人纪录、热力图 ----
+  function renderStats() {
+    const st = S.stats;
+    const has = !!st && st.hasData;
+    $('ovStreakBox').hidden = !has;
+    $('ovWeek').hidden = !has;
+    $('ovHeat').hidden = !has;
+    $('ovRecords').hidden = !has;
+    if (!has) return;
+    $('ovStreak').textContent = String(st.streak);
+    $('ovStreakLabel').textContent = '连续打卡（天）' + (st.checkedToday ? ' · 今天 ✔' : '');
+    $('ovStreakLabel').title = '完成当天的今日任务就算打卡（没有任务的日子，听写过就算）。每周可以漏 1 天，不断签。';
+    $('ovWeek').textContent = weekText(st.week);
+    renderRecords(st.records);
+    renderHeatmap(st.heatmap, st.today);
+  }
+
+  function weekText(w) {
+    const t = w.thisWeek, l = w.lastWeek;
+    if (!t.answers) return l.answers ? '本周还没听写。上周听写了 ' + l.answers + ' 个词。' : '本周还没听写。';
+    const rate = Math.round((t.passed / t.answers) * 100);
+    let text = '本周听写 ' + t.answers + ' 个词，正确率 ' + rate + '%';
+    if (l.answers) {
+      const diff = rate - Math.round((l.passed / l.answers) * 100);
+      text += diff > 0 ? '，比上周高 ' + diff + ' 个百分点' : diff < 0 ? '，比上周低 ' + -diff + ' 个百分点' : '，和上周一样';
+    }
+    return text + '。';
+  }
+
+  function renderRecords(r) {
+    const box = $('recList');
+    box.textContent = '';
+    const item = (label, value, title) => {
+      const span = document.createElement('span');
+      span.append(label + ' ');
+      const b = document.createElement('b');
+      b.textContent = value;
+      span.appendChild(b);
+      if (title) span.title = title;
+      box.appendChild(span);
+    };
+    if (r.accuracy) item('单组最高正确率', pct(r.accuracy.passed / r.accuracy.total) + '（' + r.accuracy.passed + '/' + r.accuracy.total + '）', '一组至少 5 个词；' + fullTime(r.accuracy.time));
+    if (r.run) item('最长连对', r.run.n + ' 个', '连续没有评「忘记」的词数，可以跨组；' + fullTime(r.run.time));
+    if (r.fastest) item('最快写对', r.fastest.word + ' ' + (r.fastest.ms / 1000).toFixed(1) + ' 秒', '拼写题一次写对、没用提示，至少 4 个字母；' + fullTime(r.fastest.time));
+    $('ovRecords').hidden = !box.childNodes.length;
+  }
+
+  /** 热力图：一列一周（周一在上），颜色深浅表示当天听写的词数 */
+  function renderHeatmap(days, today) {
+    const box = $('hmChart');
+    box.textContent = '';
+    const active = days.filter((d) => d.answers > 0).length;
+    const checked = days.filter((d) => d.checked).length;
+    $('hmTotal').textContent = '听写 ' + active + ' 天，打卡 ' + checked + ' 天';
+    const cols = Math.ceil(days.length / 7);
+    const left = 22, top = 16;
+    const width = Math.max(box.clientWidth, 280);
+    const step = Math.max(6, Math.min(15, Math.floor((width - left) / cols)));
+    const size = step - 2;
+    const height = top + step * 7;
+    const svg = svgEl(box, 'svg', { width, height, viewBox: '0 0 ' + width + ' ' + height, role: 'img', 'aria-label': '最近一年每天听写的词数' });
+    ['一', '三', '五'].forEach((t, i) => svgEl(svg, 'text', { x: 0, y: top + step * (i * 2) + size - 1, class: 'dim' }, t));
+    // 只画到最后一列，宽度不够时整体靠右，保证最近的日子能看到
+    const x0 = cols * step <= width - left ? left : width - cols * step;
+    let lastMonth = -1;
+    days.forEach((d, i) => {
+      const col = Math.floor(i / 7), row = i % 7;
+      const x = x0 + col * step;
+      if (x < left) return;
+      const month = Number(d.date.slice(5, 7));
+      if (row === 0 && month !== lastMonth) {
+        if (lastMonth !== -1 || col === 0) svgEl(svg, 'text', { x, y: top - 4, class: 'dim' }, month + '月');
+        lastMonth = month;
+      }
+      const n = d.answers;
+      const level = n === 0 ? 0 : n < 10 ? 1 : n < 20 ? 2 : n < 40 ? 3 : 4;
+      const g = svgEl(svg, 'g', {});
+      svgEl(g, 'title', {}, d.date + '：' + (n ? '听写 ' + n + ' 个词' : '没有听写') + (d.checked ? ' · 已打卡' : ''));
+      svgEl(g, 'rect', { class: 'cell l' + level + (d.date === today ? ' today' : ''), x, y: top + row * step, width: size, height: size, rx: 2 });
+    });
   }
 
   // ---- 未来待复习量 ----
@@ -474,7 +585,7 @@ export function getStudyCenterHtml(nonce: string): string {
     });
   }
   window.addEventListener('resize', () => {
-    if (S && S.screen === 'overview') renderForecast();
+    if (S && S.screen === 'overview') { renderForecast(); renderStats(); }
     if (S && S.screen === 'review' && S.curve) drawCurve(S.curve);
   });
 
@@ -933,6 +1044,15 @@ export function getStudyCenterHtml(nonce: string): string {
     } else {
       add('ok', '✔ Build succeeded, 0 errors, ' + warnText + ' (' + r.passed + '/' + r.total + ' passed)' + time);
     }
+    // 破纪录和连续打卡
+    const st = S.stats;
+    const rec = st && st.records;
+    for (const k of r.records || []) {
+      if (k === 'accuracy' && rec.accuracy) add('rec', '\\n★ New record: best accuracy ' + pct(rec.accuracy.passed / rec.accuracy.total) + ' (' + rec.accuracy.passed + '/' + rec.accuracy.total + ')');
+      if (k === 'run' && rec.run) add('rec', '\\n★ New record: ' + rec.run.n + ' passed in a row');
+      if (k === 'fastest' && rec.fastest) add('rec', "\\n★ New record: fastest answer '" + rec.fastest.word + "' in " + (rec.fastest.ms / 1000).toFixed(1) + 's');
+    }
+    if (st && st.checkedToday && !r.practice) add('dim', '\\nstreak: ' + st.streak + ' day' + (st.streak === 1 ? '' : 's'));
     $('practiceNote').hidden = !r.practice;
     $('rebuild').hidden = !r.failed;
     $('rebuild').textContent = '重新编译（练 ' + r.failed + ' 个错词）';

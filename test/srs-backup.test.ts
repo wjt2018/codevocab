@@ -37,7 +37,7 @@ test('导出再导入：卡片和日志原样还原', () => {
 test('parseBackup：认不出的文件给出能看懂的错误', () => {
   assert.throws(() => parseBackup('not json'), /不是有效的 JSON/);
   assert.throws(() => parseBackup('{"cards":{}}'), /不是 CodeVocab 导出的/);
-  assert.throws(() => parseBackup(JSON.stringify({ format: BACKUP_FORMAT, v: 2 })), /新版 CodeVocab/);
+  assert.throws(() => parseBackup(JSON.stringify({ format: BACKUP_FORMAT, v: 3 })), /新版 CodeVocab/);
 });
 
 test('parseBackup：带 BOM 也能读；坏卡片和坏日志行跳过并计数', () => {
@@ -109,4 +109,12 @@ test('ReviewLog：批量追加到各年份文件，列出年份，读出全部�
   } finally {
     await fs.rm(dir, { recursive: true, force: true });
   }
+});
+
+test('备份 v2 带统计；v1 的备份没有统计也能导入', () => {
+  const stats = { v: 1 as const, days: { '2026-12-01': [5, 4, 1] as [number, number, 0 | 1] }, total: 5, run: 2, records: { run: { n: 4, time: T } } };
+  const parsed = parseBackup(JSON.stringify(buildBackup(new Map(), [], T, '0.6.0', stats)));
+  assert.deepEqual(parsed.stats, stats);
+  const v1 = parseBackup(JSON.stringify({ format: BACKUP_FORMAT, v: 1, exportedAt: '', cards: { v: 1, cards: {} }, logs: [] }));
+  assert.equal(v1.stats, undefined);
 });

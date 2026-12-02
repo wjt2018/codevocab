@@ -11,6 +11,7 @@ import { ReviewLog, QuestionKind } from './srs/reviewLog';
 import { DEFAULT_REVIEW_QUERY, ReviewQuery, countByBook, parseReviewQuery, queryReviewRows } from './srs/reviewList';
 import { DictationItem, DictationSession, SessionSummary, SubmitResult, itemMode } from './srs/session';
 import { cardKey } from './srs/store';
+import { RecordKind } from './srs/stats';
 import { Word, bookDisplayName } from './wordbook';
 
 /** 学习中心需要播放器提供的能力 */
@@ -89,7 +90,11 @@ export class StudyCenter implements vscode.Disposable {
   private feedback: SubmitResult | undefined;
   private hintText = '';
   /** 上一组的结果和答错的词（「重新编译」用） */
-  private result: { summary: SessionSummary; failed: DictationItem[]; practice: boolean } | undefined;
+  private result:
+    | { summary: SessionSummary; failed: DictationItem[]; practice: boolean; records: RecordKind[] }
+    | undefined;
+  /** 这一组里已经打破的纪录（每答一题都可能打破连对和最快纪录） */
+  private sessionRecords = new Set<RecordKind>();
   /** 听写结束后「返回」回到哪个画面 */
   private returnTo: 'overview' | 'review' = 'overview';
   private reviewQuery: ReviewQuery = DEFAULT_REVIEW_QUERY;
@@ -233,6 +238,7 @@ export class StudyCenter implements vscode.Disposable {
     this.returnTo = returnTo;
     this.player.suspend();
     this.session = new DictationSession(items, { practice });
+    this.sessionRecords = new Set();
     this.kind = this.player.muted() ? 'read' : 'listen';
     this.kindReason = this.player.muted() ? 'muted' : null;
     this.feedback = undefined;
@@ -251,7 +257,20 @@ export class StudyCenter implements vscode.Disposable {
     session.stop();
     const summary = session.summary();
     if (summary.total > 0) {
-      this.result = { summary, failed: session.failedItems(), practice: session.practice };
+      const result = { summary, failed: session.failedItems(), practice: session.practice, records: [...this.sessionRecords] };
+      this.result = result;
+      if (!session.practice) {
+        // 单组正确率纪录要等一组结束才知道，算完再刷新结果页
+        void this.daily
+          .recordSession(summary.passed, summary.total)
+          .then((broken) => {
+            if (broken.length) {
+              result.records.push(...broken.filter((k) => !result.records.includes(k)));
+            }
+            this.postState();
+          })
+          .catch((e) => console.error('[CodeVocab] 保存统计失败', e));
+      }
     }
     void this.daily.cards.flush().catch((e) => console.error('[CodeVocab] 保存复习卡片失败', e));
     this.player.resume();
@@ -269,6 +288,12 @@ export class StudyCenter implements vscode.Disposable {
     if (record) {
       const now = Date.now();
       await this.daily.recordAnswer(item, record.grade, now);
+      try {
+        const records = this.sessionRecords;
+        (await this.daily.recordStats(item, record.grade, record.elapsedMs, now)).forEach((k) => records.add(k));
+      } catch (e) {
+        console.error('[CodeVocab] 保存统计失败', e);
+      }
       void this.log
         .append([now, item.word, this.logKind(item), record.grade, Math.round(record.elapsedMs), record.hintLevel, answer.trim()])
         .catch((e) => console.error('[CodeVocab] 写作答日志失败', e));
@@ -504,6 +529,7 @@ export class StudyCenter implements vscode.Disposable {
         forecast: this.screen === 'overview' ? this.daily.forecast() : [],
       },
       review: this.screen === 'review' ? this.reviewState() : null,
+      stats: this.screen === 'overview' || this.screen === 'result' ? this.daily.statsView() : null,
       curve: this.screen === 'review' && this.curveKey && this.curveData?.key === this.curveKey ? this.curveData : null,
       returnTo: this.returnTo,
       question:
@@ -534,6 +560,7 @@ export class StudyCenter implements vscode.Disposable {
         ? {
             practice: this.result.practice,
             failed: this.result.failed.length,
+            records: this.result.records,
             ...this.result.summary,
           }
         : null,
