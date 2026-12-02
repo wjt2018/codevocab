@@ -152,3 +152,56 @@ test('作答日志：按年切分追加，坏行跳过', async () => {
     await fs.rm(dir, { recursive: true, force: true });
   }
 });
+
+// ---- 听音选义 ----
+
+const CHOICES = { options: ['缓存', '部署', '队列', '栈'], answer: 1 };
+
+test('选择题选对：评 Good（再快也不评 Easy），记下题型；选择题不接受键入答案和提示', () => {
+  const s = new DictationSession([item('deploy', { choices: CHOICES })]);
+  assert.equal(s.submit('deploy', 1).outcome, 'empty');
+  assert.equal(s.hint(), '');
+  const r = s.choose(1, 100);
+  assert.equal(r.outcome === 'correct' && r.grade, Grade.Good);
+  assert.equal(r.outcome === 'correct' && r.record?.mode, 'choice');
+  assert.equal(s.choose(1, 100).outcome, 'empty');
+});
+
+test('选择题选错：直接评 Again，公布正确释义和选错的下标，组末重考时选项重新打乱', () => {
+  const s = new DictationSession([item('deploy', { choices: CHOICES }), item('cache')], { random: () => 0 });
+  const r = s.choose(2, SLOW);
+  assert.equal(r.outcome, 'wrong');
+  if (r.outcome !== 'wrong') return;
+  assert.equal(r.expected, '部署');
+  assert.equal(r.chosen, 2);
+  assert.equal(r.record?.grade, Grade.Again);
+  assert.equal(r.record?.wrongAnswer, '队列');
+  s.next();
+  s.submit('cache', SLOW);
+  s.next();
+  assert.equal(s.progress.retest, true);
+  const retest = s.current!;
+  assert.equal(retest.key, 'deploy');
+  assert.notDeepEqual(retest.choices!.options, CHOICES.options);
+  assert.equal(retest.choices!.options[retest.choices!.answer], '部署');
+  // 重考选对不再记结果
+  const again = s.choose(retest.choices!.answer, SLOW);
+  assert.equal(again.outcome === 'correct' && again.record, undefined);
+  assert.deepEqual(s.failedItems().map((i) => i.choices), [CHOICES]);
+});
+
+test('选择题跳过：评 Again，不带 chosen；越界的下标被忽略', () => {
+  const s = new DictationSession([item('deploy', { choices: CHOICES })]);
+  assert.equal(s.choose(9, 1).outcome, 'empty');
+  assert.equal(s.choose(-1, 1).outcome, 'empty');
+  const r = s.skip(SLOW);
+  assert.equal(r.outcome === 'wrong' && r.chosen, undefined);
+  assert.equal(r.outcome === 'wrong' && r.record?.skipped, true);
+  assert.equal(r.outcome === 'wrong' && r.expected, '部署');
+});
+
+test('拼写题不接受选择', () => {
+  const s = new DictationSession([item('deploy')]);
+  assert.equal(s.choose(0, 1).outcome, 'empty');
+  assert.equal(s.summary().results[0], undefined);
+});

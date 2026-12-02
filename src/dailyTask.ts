@@ -20,9 +20,10 @@ import {
 } from './srs/daily';
 import { Grade, Scheduler } from './srs/scheduler';
 import { ReviewRow, buildReviewRows } from './srs/reviewList';
+import { buildChoices } from './srs/choice';
 import { DictationItem } from './srs/session';
 import { CardStore, cardKey } from './srs/store';
-import { BUILTIN_BOOKS, Word, bookDisplayName, formatPhonetic, isDictationBook } from './wordbook';
+import { BUILTIN_BOOKS, Word, bookDisplayName, formatPhonetic, isChoiceOnlyBook, isDictationBook } from './wordbook';
 
 /** “再来 N 个新词”每次追加的数量 */
 export const MORE_NEW_WORDS = 10;
@@ -145,9 +146,9 @@ export class DailyTask implements vscode.Disposable {
     const items: DictationItem[] = [];
     for (const key of remaining(plan)) {
       const book = this.cards.get(key)?.book ?? plan.book;
-      const w = this.library.lookup(key, [plan.book, book, this.currentBook()]);
-      if (w) {
-        items.push(toDictationItem(w, book));
+      const found = this.library.lookupEntry(key, [plan.book, book, this.currentBook()]);
+      if (found) {
+        items.push(this.makeItem(found.word, found.book, book));
       }
       if (items.length >= limit) {
         break;
@@ -158,7 +159,25 @@ export class DailyTask implements vscode.Disposable {
 
   /** 一个词条做成听写题。fallbackBook：这个词还没有卡片时，记到哪本词库名下 */
   itemFor(word: Word, fallbackBook: string): DictationItem {
-    return toDictationItem(word, this.cards.get(cardKey(word.word))?.book ?? fallbackBook);
+    return this.makeItem(word, fallbackBook, this.cards.get(cardKey(word.word))?.book ?? fallbackBook);
+  }
+
+  /**
+   * 词条做成题目。题型：还没听写过的新词出听音选义（先认得），之后复习出拼写题；
+   * 词条来自只出选择题的单词本（「程序员易读错词」）时始终出听音选义。
+   * 选项从词条所在的单词本里挑，凑不齐四个时改出拼写题。
+   * sourceBook：词条是在哪本单词本里找到的；recordBook：结果记到哪本词库名下。
+   */
+  private makeItem(word: Word, sourceBook: string, recordBook: string): DictationItem {
+    const item = toDictationItem(word, recordBook);
+    const card = this.cards.get(item.key);
+    if (isChoiceOnlyBook(sourceBook) || !card || card.reps === 0) {
+      const choices = buildChoices(word, this.library.get(sourceBook) ?? []);
+      if (choices) {
+        item.choices = choices;
+      }
+    }
+    return item;
   }
 
   // ---- 复习列表 ----
@@ -187,9 +206,9 @@ export class DailyTask implements vscode.Disposable {
     const items: DictationItem[] = [];
     for (const key of keys) {
       const book = this.cards.get(key)?.book;
-      const w = this.lookupWord(key, book);
-      if (w && book) {
-        items.push(toDictationItem(w, book));
+      const found = book && this.library.lookupEntry(key, [book, this.taskBook(), this.currentBook()]);
+      if (found) {
+        items.push(this.makeItem(found.word, found.book, book));
       }
     }
     return items;

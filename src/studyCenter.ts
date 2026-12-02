@@ -9,7 +9,7 @@ import { getStudyCenterHtml } from './studyCenterHtml';
 import { maskAnswer } from './srs/grading';
 import { ReviewLog, QuestionKind } from './srs/reviewLog';
 import { DEFAULT_REVIEW_QUERY, ReviewQuery, countByBook, parseReviewQuery, queryReviewRows } from './srs/reviewList';
-import { DictationItem, DictationSession, SessionSummary, SubmitResult } from './srs/session';
+import { DictationItem, DictationSession, SessionSummary, SubmitResult, itemMode } from './srs/session';
 import { Word, bookDisplayName, isDictationBook } from './wordbook';
 
 /** 学习中心需要播放器提供的能力 */
@@ -30,6 +30,8 @@ type FromPage =
   | { type: 'startDaily' }
   | { type: 'startCurrent' }
   | { type: 'submit'; answer: string; elapsedMs: number }
+  /** 选择题选了第 index 个选项 */
+  | { type: 'choose'; index: number; elapsedMs: number }
   | { type: 'hint' }
   | { type: 'skip'; elapsedMs: number }
   | { type: 'next' }
@@ -63,8 +65,12 @@ export class StudyCenter implements vscode.Disposable {
   private panel: vscode.WebviewPanel | undefined;
   private screen: Screen = 'overview';
   private session: DictationSession | undefined;
-  private kind: QuestionKind = 'listen';
-  /** 为什么是看中文写英文：发音面板静音、系统没有英文语音，或用户自己选的 */
+  /**
+   * listen：听发音作答（听音写词、听音选义）；read：不出声，看文字作答（看中文写英文、看英文选中文）。
+   * 一组里拼写题和选择题都跟着这个走
+   */
+  private kind: 'listen' | 'read' = 'listen';
+  /** 为什么不出声：发音面板静音、系统没有英文语音，或用户自己选的 */
   private kindReason: 'muted' | 'noVoice' | 'chosen' | null = null;
   /** 当前这道题最近一次的反馈，网页重建时要能恢复 */
   private feedback: SubmitResult | undefined;
@@ -209,10 +215,18 @@ export class StudyCenter implements vscode.Disposable {
       const now = Date.now();
       await this.daily.recordAnswer(item, record.grade, now);
       void this.log
-        .append([now, item.word, this.kind, record.grade, Math.round(record.elapsedMs), record.hintLevel, answer.trim()])
+        .append([now, item.word, this.logKind(item), record.grade, Math.round(record.elapsedMs), record.hintLevel, answer.trim()])
         .catch((e) => console.error('[CodeVocab] 写作答日志失败', e));
     }
     this.postState();
+  }
+
+  /** 作答日志里的题型 */
+  private logKind(item: DictationItem): QuestionKind {
+    if (itemMode(item) === 'choice') {
+      return this.kind === 'listen' ? 'choice' : 'wordChoice';
+    }
+    return this.kind;
   }
 
   private next() {
@@ -273,6 +287,12 @@ export class StudyCenter implements vscode.Disposable {
       case 'submit':
         if (session) {
           void this.onSubmitResult(session.submit(m.answer, m.elapsedMs), m.answer);
+        }
+        break;
+      case 'choose':
+        if (session) {
+          const option = session.current?.choices?.options[m.index] ?? '';
+          void this.onSubmitResult(session.choose(m.index, m.elapsedMs), option);
         }
         break;
       case 'skip':
@@ -397,7 +417,11 @@ export class StudyCenter implements vscode.Disposable {
               practice: session.practice,
               kind: this.kind,
               kindReason: this.kindReason,
-              meaning: maskAnswer(item.meaning, [item.word, ...(item.variants ?? [])]),
+              mode: itemMode(item),
+              // 选择题的释义就是答案，放在选项里，题干不显示
+              meaning: item.choices ? '' : maskAnswer(item.meaning, [item.word, ...(item.variants ?? [])]),
+              options: item.choices?.options.map((o) => maskAnswer(o, [item.word, ...(item.variants ?? [])])) ?? null,
+              answerIndex: item.choices && session.isAnswered ? item.choices.answer : null,
               pos: item.pos ?? '',
               speak: item.speak || item.word,
               word: item.word,

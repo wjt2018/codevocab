@@ -59,6 +59,19 @@ export function getStudyCenterHtml(nonce: string): string {
   .diff .extra { text-decoration: line-through; color: var(--vscode-testing-iconFailed, #f85149); }
   .diff .missing { background: var(--vscode-diffEditor-insertedTextBackground, rgba(63,185,80,.3)); text-decoration: underline; }
   #gate { margin-top: 24px; }
+  #choices { display: flex; flex-direction: column; gap: 8px; margin-top: 16px; }
+  #choices button {
+    text-align: left; font-size: 1.15em; padding: 10px 14px;
+    background: var(--vscode-button-secondaryBackground); color: var(--vscode-button-secondaryForeground);
+    border: 1px solid transparent;
+  }
+  #choices button:hover:not(:disabled) { background: var(--vscode-button-secondaryHoverBackground); }
+  #choices button:disabled { opacity: 1; cursor: default; }
+  #choices button .num { opacity: .6; margin-right: .6em; font-family: var(--vscode-editor-font-family); }
+  #choices button.right { border-color: var(--vscode-testing-iconPassed, #3fb950); color: var(--vscode-testing-iconPassed, #3fb950); }
+  #choices button.wrong { border-color: var(--vscode-testing-iconFailed, #f85149); color: var(--vscode-testing-iconFailed, #f85149); }
+  #choices button.dim { opacity: .5; }
+  .word { font-family: var(--vscode-editor-font-family); }
 
   /* 复习列表 */
   #rvSummary { font-weight: normal; font-size: .75em; }
@@ -118,7 +131,7 @@ export function getStudyCenterHtml(nonce: string): string {
     <button id="ovLast" class="secondary" hidden>查看上一组结果</button>
     <button id="ovReviewList" class="secondary" hidden>复习列表</button>
   </div>
-  <p class="muted" style="margin-top:24px">听写时：<kbd>Enter</kbd> 提交 / 继续 · <kbd>Ctrl</kbd>+<kbd>Space</kbd> 重播 · <kbd>Ctrl</kbd>+<kbd>H</kbd> 提示 · <kbd>Esc</kbd> 退出</p>
+  <p class="muted" style="margin-top:24px">听写时：<kbd>Enter</kbd> 提交 / 继续 · <kbd>1</kbd>–<kbd>4</kbd> 选择 · <kbd>Ctrl</kbd>+<kbd>Space</kbd> 重播 · <kbd>Ctrl</kbd>+<kbd>H</kbd> 提示 · <kbd>Esc</kbd> 退出</p>
 </section>
 
 <!-- 复习列表 -->
@@ -176,6 +189,7 @@ export function getStudyCenterHtml(nonce: string): string {
     <button id="gateBtn">▶ 开始</button>
     <span class="muted">（系统要求先点一下，才能播放声音）</span>
   </div>
+  <div id="choices" hidden></div>
   <input id="answer" type="text" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="写出听到的单词，按 Enter 提交">
   <div id="hint" class="muted"></div>
   <div class="buttons">
@@ -413,10 +427,12 @@ export function getStudyCenterHtml(nonce: string): string {
     $('barFill').style.width = Math.round(((q.index - (q.answered ? 0 : 1)) / q.total) * 100) + '%';
     $('progress').textContent = (q.retest ? '组末重考 ' : '') + q.index + ' / ' + q.total + (q.practice ? ' · 练习' : '');
     const listen = q.kind === 'listen';
+    const choice = q.mode === 'choice';
     const REASONS = { muted: '（发音面板已静音）', noVoice: '（系统里没有找到英文语音）', chosen: '' };
+    const NAMES = choice ? ['听音选义', '看英文选中文'] : ['听音写词', '看中文写英文'];
     $('kindLabel').textContent =
-      (q.retest ? '组末重考，不改变评分 · ' : '') + (listen ? '听音写词' : '看中文写英文' + (REASONS[q.kindReason] || ''));
-    $('switchKind').textContent = listen ? '改为看中文写英文' : '🔊 改为听音写词';
+      (q.retest ? '组末重考，不改变评分 · ' : '') + (listen ? NAMES[0] : NAMES[1] + (REASONS[q.kindReason] || ''));
+    $('switchKind').textContent = listen ? '改为' + NAMES[1] : '🔊 改为' + NAMES[0];
     $('switchKind').hidden = q.answered;
     // 判断为没有英文语音时，列出浏览器实际看到的语音，方便排查
     $('voiceList').hidden = q.kindReason !== 'noVoice';
@@ -431,15 +447,29 @@ export function getStudyCenterHtml(nonce: string): string {
       startAt = null;
       if (unlocked) speakQuestion();
     }
-    $('pos').textContent = q.pos;
-    $('meaning').textContent = q.meaning;
+    if (choice) {
+      // 听音选义只听发音；看英文选中文显示单词和音标
+      $('pos').textContent = listen ? '' : q.pos;
+      $('meaning').textContent = listen ? '听发音，选出它的意思' : q.word + (q.phonetic ? '  ' + q.phonetic : '');
+      $('meaning').className = listen ? 'muted' : 'word';
+    } else {
+      $('pos').textContent = q.pos;
+      $('meaning').textContent = q.meaning;
+      $('meaning').className = '';
+    }
     $('audioButtons').hidden = !listen;
+    renderChoices(q);
+    $('answer').hidden = choice;
+    $('hint').hidden = choice;
+    $('hintBtn').hidden = choice;
     $('answer').placeholder = listen ? '写出听到的单词，按 Enter 提交' : '写出这个意思对应的英文单词，按 Enter 提交';
     $('hint').textContent = q.hint || '';
     $('answer').disabled = q.answered;
     $('hintBtn').disabled = q.answered;
     $('skipBtn').disabled = q.answered;
     $('submitBtn').textContent = q.answered ? '下一题' : '提交';
+    // 选择题点选项就是提交，没答时不需要「提交」按钮
+    $('submitBtn').hidden = choice && !q.answered;
     renderFeedback(q);
 
     const needGate = listen && !unlocked && !q.answered;
@@ -448,8 +478,38 @@ export function getStudyCenterHtml(nonce: string): string {
       if (!listen) startAt = performance.now();
       else if (!needGate) speakQuestion();
     }
-    if (!q.answered && !needGate) $('answer').focus();
+    if (!q.answered && !needGate && !choice) $('answer').focus();
     checkVoice();
+  }
+
+  function renderChoices(q) {
+    const box = $('choices');
+    box.hidden = q.mode !== 'choice';
+    if (q.mode !== 'choice') return;
+    box.textContent = '';
+    const f = q.feedback;
+    q.options.forEach((text, i) => {
+      const b = document.createElement('button');
+      b.dataset.index = String(i);
+      const num = document.createElement('span');
+      num.className = 'num';
+      num.textContent = String(i + 1);
+      b.appendChild(num);
+      b.appendChild(document.createTextNode(text));
+      if (q.answered) {
+        b.disabled = true;
+        if (i === q.answerIndex) b.className = 'right';
+        else if (f && f.chosen === i) b.className = 'wrong';
+        else b.className = 'dim';
+      }
+      box.appendChild(b);
+    });
+  }
+
+  function choose(index) {
+    const q = S && S.question;
+    if (!q || q.mode !== 'choice' || q.answered || !q.options || index >= q.options.length) return;
+    post({ type: 'choose', index, elapsedMs: elapsed() });
   }
 
   async function speakQuestion() {
@@ -469,6 +529,22 @@ export function getStudyCenterHtml(nonce: string): string {
     box.textContent = '';
     const f = q.feedback;
     if (!f) return;
+    if (q.mode === 'choice') {
+      const answer = q.options[q.answerIndex] || '';
+      const text = q.word + (q.phonetic ? '  ' + q.phonetic : '') + '  ' + answer;
+      if (f.outcome === 'correct') {
+        line(box, 'ok', '✔ ' + text);
+        if (!autoNext) autoNext = setTimeout(() => post({ type: 'next' }), 1200);
+      } else if (f.outcome === 'wrong') {
+        line(box, 'bad', '✖ ' + text);
+        line(box, 'muted', '按 Enter 继续');
+        if (spokenReveal !== q.id && q.kind === 'listen' && unlocked) {
+          spokenReveal = q.id;
+          say(q.speak, false);
+        }
+      }
+      return;
+    }
     if (f.outcome === 'correct') {
       line(box, 'ok', '✔ ' + q.word + (q.phonetic ? '  ' + q.phonetic : ''));
       if (!autoNext) autoNext = setTimeout(() => post({ type: 'next' }), 800);
@@ -524,7 +600,9 @@ export function getStudyCenterHtml(nonce: string): string {
       if (x.grade === 1) {
         add('err', '  ✖ ');
         add('', name);
-        add('err', x.skipped && !x.wrongAnswer ? 'error: skipped' : "error: expected '" + x.word + "', found '" + (x.wrongAnswer || '') + "'");
+        add('err', x.skipped && !x.wrongAnswer ? 'error: skipped'
+          : x.mode === 'choice' ? "error: wrong meaning '" + (x.wrongAnswer || '') + "'"
+          : "error: expected '" + x.word + "', found '" + (x.wrongAnswer || '') + "'");
       } else if (x.grade === 2) {
         add('warnc', '  ⚠ ');
         add('', name);
@@ -568,6 +646,10 @@ export function getStudyCenterHtml(nonce: string): string {
   }
 
   $('submitBtn').addEventListener('click', submitOrNext);
+  $('choices').addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (b) { unlock(); choose(Number(b.dataset.index)); }
+  });
   $('hintBtn').addEventListener('click', () => post({ type: 'hint' }));
   $('switchKind').addEventListener('click', () => {
     unlock();
@@ -631,6 +713,11 @@ export function getStudyCenterHtml(nonce: string): string {
       } else if (e.key === 'Escape') {
         e.preventDefault();
         post({ type: 'exit' });
+      } else if (S.question && S.question.mode === 'choice' && /^[1-9]$/.test(e.key) && !e.ctrlKey && !e.altKey && !e.metaKey) {
+        e.preventDefault();
+        if (!$('gate').hidden) return;
+        unlock();
+        choose(Number(e.key) - 1);
       } else if (e.ctrlKey && (e.code === 'Space' || e.key === ' ')) {
         e.preventDefault();
         unlock();

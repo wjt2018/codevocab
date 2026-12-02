@@ -6,8 +6,11 @@ import { promises as fs } from 'fs';
 import * as path from 'path';
 import type { Grade } from './scheduler';
 
-/** listen：听音写词；read：看中文写英文；choice：听音选义 */
-export type QuestionKind = 'listen' | 'read' | 'choice';
+/**
+ * listen：听音写词；read：看中文写英文；choice：听音选义；
+ * wordChoice：看英文选中文（听音选义在静音或没有英文语音时改出这个）
+ */
+export type QuestionKind = 'listen' | 'read' | 'choice' | 'wordChoice';
 
 /** 一行日志：[时间戳, 单词, 题型, 评分, 用时毫秒, 提示档位, 用户答案] */
 export type ReviewLogRow = [time: number, word: string, kind: QuestionKind, grade: Grade, elapsedMs: number, hintLevel: number, answer: string];
@@ -16,7 +19,7 @@ export function logFileName(time: number): string {
   return `reviews-${new Date(time).getFullYear()}.jsonl`;
 }
 
-const KINDS: readonly unknown[] = ['listen', 'read', 'choice'];
+const KINDS: readonly unknown[] = ['listen', 'read', 'choice', 'wordChoice'];
 
 /** 检查一行日志的格式；坏行（写到一半断电、手动改坏、导入的文件有问题）直接丢掉 */
 export function isValidLogRow(row: unknown): row is ReviewLogRow {
