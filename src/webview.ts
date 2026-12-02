@@ -80,6 +80,7 @@ export function getWebviewHtml(nonce: string): string {
     <button id="visible" class="secondary" title="显示 / 隐藏状态栏单词（Ctrl+Alt+H）">隐藏状态栏</button>
     <button id="accent" class="secondary" title="切换朗读口音（美音 / 英音）">口音：美音</button>
     <button id="dictation" title="在学习中心听写今日任务（Ctrl+Alt+D）">✍ 听写</button>
+    <button id="curve" class="secondary" title="当前这个词的遗忘曲线（听写过才有）">📈 曲线</button>
   </div>
   <div class="jump">
     <input type="range" id="slider" min="1" max="1" value="1" title="拖动选择从第几个单词开始">
@@ -273,6 +274,7 @@ export function getWebviewHtml(nonce: string): string {
   $('visible').addEventListener('click', () => control('toggleVisible'));
   $('accent').addEventListener('click', () => control('toggleAccent'));
   $('dictation').addEventListener('click', () => control('dictation'));
+  $('curve').addEventListener('click', () => control('curve'));
   $('mute').addEventListener('click', () => {
     if (lastShow && lastShow.muted) synth.speak(new SpeechSynthesisUtterance(''));  // 取消静音时顺便解锁发音
     control('toggleMute');

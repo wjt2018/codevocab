@@ -133,6 +133,40 @@ export function getStudyCenterHtml(nonce: string): string {
   .rv .warnc { color: var(--vscode-testing-iconQueued, #d29922); }
   .rv .bad { color: var(--vscode-testing-iconFailed, #f85149); }
 
+  /* 遗忘曲线抽屉：从复习列表右侧滑出 */
+  .rv td.curveBtn { width: 1%; }
+  .rv td.curveBtn button { padding: 1px 8px; }
+  .rv tbody tr.open td { box-shadow: inset 0 -1px var(--vscode-focusBorder), inset 0 1px var(--vscode-focusBorder); }
+  .drawer {
+    position: fixed; top: 0; right: 0; bottom: 0; width: min(580px, 100vw); box-sizing: border-box; overflow-y: auto; z-index: 10;
+    padding: 20px 24px; background: var(--vscode-editorWidget-background, var(--vscode-editor-background));
+    border-left: 1px solid var(--vscode-widget-border, var(--vscode-panel-border, rgba(128,128,128,.4)));
+    box-shadow: -6px 0 16px var(--vscode-widget-shadow, rgba(0,0,0,.25));
+  }
+  .drawerHead { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+  .drawerHead button { padding: 2px 10px; }
+  #cvWord { font-size: 1.5em; font-weight: 600; }
+  #cvMeaning { margin: 4px 0 12px; line-height: 1.5; }
+  .cvStats { display: flex; flex-wrap: wrap; gap: 4px 20px; margin-bottom: 12px; }
+  .cvStats b { font-weight: 600; }
+  .cv .curve { fill: none; stroke: var(--vscode-foreground); stroke-opacity: .75; stroke-width: 1.75; }
+  .cv .curve.future { stroke-dasharray: 4 4; stroke-opacity: .5; }
+  .cv .jump { stroke: var(--vscode-foreground); stroke-opacity: .3; stroke-dasharray: 2 2; }
+  .cv line.target { stroke: var(--vscode-charts-green, #388a34); stroke-dasharray: 6 3; }
+  .cv text.target { fill: var(--vscode-charts-green, #388a34); }
+  .cv .nowLine { stroke: var(--vscode-focusBorder); stroke-dasharray: 2 3; }
+  .cv text.nowText { fill: var(--vscode-focusBorder); }
+  .cv .grid { stroke: var(--vscode-panel-border, rgba(128,128,128,.25)); }
+  .cv .duePt { fill: var(--vscode-editorWidget-background, var(--vscode-editor-background)); stroke: var(--vscode-foreground); stroke-width: 1.5; }
+  .cv .pt { stroke: var(--vscode-editorWidget-background, var(--vscode-editor-background)); stroke-width: 1.5; }
+  .g1 { fill: var(--vscode-charts-red, #e51400); color: var(--vscode-charts-red, #e51400); }
+  .g2 { fill: var(--vscode-charts-yellow, #bf8803); color: var(--vscode-charts-yellow, #bf8803); }
+  .g3 { fill: var(--vscode-charts-green, #388a34); color: var(--vscode-charts-green, #388a34); }
+  .g4 { fill: var(--vscode-charts-blue, #1a85ff); color: var(--vscode-charts-blue, #1a85ff); }
+  .legend .sw.g1, .legend .sw.g2, .legend .sw.g3, .legend .sw.g4 { border-radius: 50%; background: currentColor; }
+  #cvLog td { white-space: nowrap; font-variant-numeric: tabular-nums; }
+  #cvLog td.ans { font-family: var(--vscode-editor-font-family); white-space: normal; width: 100%; }
+
   /* 结果页 */
   pre.log {
     font-family: var(--vscode-editor-font-family); font-size: var(--vscode-editor-font-size);
@@ -212,11 +246,28 @@ export function getStudyCenterHtml(nonce: string): string {
       <th data-sort="reps" data-label="复习" class="num">复习</th>
       <th data-sort="lapses" data-label="错误" class="num">错误</th>
       <th>词库</th>
+      <th></th>
     </tr></thead>
     <tbody id="rvBody"></tbody>
   </table>
   <div class="buttons"><button id="rvMore" class="secondary" hidden></button></div>
 </section>
+
+<!-- 单词遗忘曲线：复习列表上的抽屉 -->
+<aside id="curve" class="drawer" hidden>
+  <div class="drawerHead">
+    <div><span id="cvWord" class="word"></span> <span class="muted" id="cvPhon"></span></div>
+    <button id="cvClose" class="secondary" title="Esc">✕</button>
+  </div>
+  <div id="cvMeaning" class="muted"></div>
+  <div id="cvStats" class="cvStats"></div>
+  <div id="cvChart" class="fc cv"></div>
+  <div class="legend muted"><span class="sw g1"></span>忘记<span class="sw g2"></span>困难<span class="sw g3"></span>良好<span class="sw g4"></span>简单</div>
+  <p class="muted" id="cvMissing" hidden></p>
+  <div class="buttons"><button id="cvDictate">听写这个词</button></div>
+  <h2 class="group" id="cvLogTitle">听写记录</h2>
+  <table class="today" id="cvLog"></table>
+</aside>
 
 <!-- 听写 -->
 <section id="dictation" hidden>
@@ -345,6 +396,8 @@ export function getStudyCenterHtml(nonce: string): string {
     else if (S.screen === 'review' && S.review) renderReview();
     else if (S.screen === 'dictation' && S.question) renderQuestion();
     else if (S.screen === 'result' && S.result) renderResult();
+    $('curve').hidden = !(S.screen === 'review' && S.curve);
+    if (!$('curve').hidden) renderCurve();
   }
 
   function renderOverview() {
@@ -422,6 +475,7 @@ export function getStudyCenterHtml(nonce: string): string {
   }
   window.addEventListener('resize', () => {
     if (S && S.screen === 'overview') renderForecast();
+    if (S && S.screen === 'review' && S.curve) drawCurve(S.curve);
   });
 
   /** 今天的每个词，分新词和复习两组；点 ▶ 从这个词开始播放 */
@@ -546,11 +600,121 @@ export function getStudyCenterHtml(nonce: string): string {
       cell(tr, String(row.reps), 'num');
       cell(tr, String(row.lapses), 'num' + (row.lapses >= 2 ? ' bad' : ''));
       cell(tr, row.bookName, 'muted');
+      const ctd = document.createElement('td');
+      ctd.className = 'curveBtn';
+      const cb = document.createElement('button');
+      cb.className = 'secondary';
+      cb.textContent = '📈';
+      cb.title = '遗忘曲线';
+      cb.dataset.curve = row.key;
+      ctd.appendChild(cb);
+      tr.appendChild(ctd);
+      if (S.curve && S.curve.key === row.key) tr.classList.add('open');
       body.appendChild(tr);
     }
     const more = v.matched - v.rows.length;
     $('rvMore').hidden = more <= 0;
     $('rvMore').textContent = '显示更多（还有 ' + more + ' 个）';
+  }
+
+  // ---- 单词遗忘曲线 ----
+  const GRADE_NAMES = { 1: '忘记', 2: '困难', 3: '良好', 4: '简单' };
+  const KIND_NAMES = { listen: '听音写词', read: '看中文写英文', choice: '听音选义', wordChoice: '看英文选中文' };
+  const pad2 = (n) => String(n).padStart(2, '0');
+  const md = (t) => { const d = new Date(t); return (d.getMonth() + 1) + '/' + d.getDate(); };
+  const fullTime = (t) => { const d = new Date(t); return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()) + ' ' + pad2(d.getHours()) + ':' + pad2(d.getMinutes()); };
+  const pct = (r) => Math.round(r * 100) + '%';
+
+  function renderCurve() {
+    const c = S.curve;
+    $('cvWord').textContent = c.word;
+    $('cvPhon').textContent = c.phonetic;
+    $('cvMeaning').textContent = [c.pos, c.meaning].filter(Boolean).join(' ');
+    const stats = $('cvStats');
+    stats.textContent = '';
+    const stat = (label, value, cls) => {
+      const span = document.createElement('span');
+      span.append(label + ' ');
+      const b = document.createElement('b');
+      b.textContent = value;
+      if (cls) b.className = cls;
+      span.appendChild(b);
+      stats.appendChild(span);
+    };
+    const r = formatR(c.r);
+    stat('现在记得', r.text, r.cls);
+    const due = formatDue({ due: c.due, excluded: c.excluded, isDue: c.isDue }, c.now);
+    stat('下次复习', due.text, due.cls);
+    stat('复习', c.reps + ' 次');
+    stat('忘记', c.lapses + ' 次', c.lapses >= 2 ? 'bad' : '');
+    $('cvMissing').hidden = !c.missing;
+    $('cvMissing').textContent = '有 ' + c.missing + ' 次听写不在这台电脑的记录里（比如在别的电脑上听写的：复习卡片会同步，听写记录不会），曲线上没有这几次的点。';
+    drawCurve(c);
+
+    $('cvLogTitle').textContent = '听写记录（' + c.points.length + '）';
+    const table = $('cvLog');
+    table.textContent = '';
+    for (const p of [...c.points].reverse()) {
+      const tr = document.createElement('tr');
+      cell(tr, fullTime(p.time), 'muted');
+      cell(tr, KIND_NAMES[p.kind] || p.kind, '');
+      cell(tr, GRADE_NAMES[p.grade] + (p.hintLevel ? '（用了提示）' : ''), 'g' + p.grade);
+      cell(tr, p.answer || '（跳过）', 'ans' + (p.answer ? '' : ' muted'));
+      cell(tr, (p.elapsedMs / 1000).toFixed(1) + ' 秒', 'muted');
+      table.appendChild(tr);
+    }
+  }
+
+  function drawCurve(c) {
+    const box = $('cvChart');
+    box.textContent = '';
+    const width = Math.max(box.clientWidth, 280);
+    const height = 220;
+    const left = 40, right = 12, top = 18, bottom = 22;
+    const pw = width - left - right, ph = height - top - bottom;
+    const span = Math.max(1, c.end - c.start);
+    // 纵轴下限跟着数据走：曲线一般都在 80% 以上，从 0 画起会挤成一条线
+    let minR = c.target;
+    for (const seg of [...c.history, c.future]) for (const p of seg) minR = Math.min(minR, p[1]);
+    for (const p of c.points) if (p.rBefore !== null) minR = Math.min(minR, p.rBefore);
+    const low = Math.max(0, Math.min(0.7, Math.floor((minR - 0.05) * 10) / 10));
+    const X = (t) => left + ((t - c.start) / span) * pw;
+    const Y = (r) => top + ((1 - r) / (1 - low)) * ph;
+    const svg = svgEl(box, 'svg', { width, height, viewBox: '0 0 ' + width + ' ' + height, role: 'img', 'aria-label': c.word + ' 的遗忘曲线' });
+    for (const g of [1, (1 + low) / 2, low]) {
+      svgEl(svg, 'line', { class: 'grid', x1: left, x2: width - right, y1: Y(g), y2: Y(g) });
+      svgEl(svg, 'text', { x: left - 6, y: Y(g) + 4, 'text-anchor': 'end', class: 'dim' }, pct(g));
+    }
+    svgEl(svg, 'line', { class: 'target', x1: left, x2: width - right, y1: Y(c.target), y2: Y(c.target) });
+    svgEl(svg, 'text', { x: width - right, y: Y(c.target) - 5, 'text-anchor': 'end', class: 'target' }, '目标 ' + pct(c.target));
+    // 横轴日期：首尾和中间均匀取几个
+    const ticks = Math.max(2, Math.min(6, Math.floor(pw / 80)));
+    for (let i = 0; i <= ticks; i++) {
+      const t = c.start + (span * i) / ticks;
+      svgEl(svg, 'text', { x: X(t), y: height - 4, 'text-anchor': i === 0 ? 'start' : i === ticks ? 'end' : 'middle', class: 'dim' }, md(t));
+    }
+    const path = (samples) => samples.map((p, i) => (i ? 'L' : 'M') + X(p[0]).toFixed(1) + ' ' + Y(p[1]).toFixed(1)).join(' ');
+    for (const seg of c.history) svgEl(svg, 'path', { class: 'curve', d: path(seg) });
+    svgEl(svg, 'path', { class: 'curve future', d: path(c.future) });
+    // 现在
+    svgEl(svg, 'line', { class: 'nowLine', x1: X(c.now), x2: X(c.now), y1: top - 4, y2: top + ph });
+    svgEl(svg, 'text', { x: X(c.now), y: top - 7, 'text-anchor': 'middle', class: 'nowText' }, '现在');
+    // 下次复习：未来曲线上的一个空心点
+    if (c.due > c.now) {
+      const near = c.future.reduce((a, b) => (Math.abs(b[0] - c.due) < Math.abs(a[0] - c.due) ? b : a));
+      const g = svgEl(svg, 'g', {});
+      svgEl(g, 'title', {}, '下次复习：' + fullTime(c.due) + '，那时大约还记得 ' + pct(near[1]));
+      svgEl(g, 'circle', { class: 'duePt', cx: X(c.due), cy: Y(near[1]), r: 4 });
+    }
+    // 每次听写一个点：画在听写前一刻的保持率上，虚线连到听写后的 100%
+    for (const p of c.points) {
+      const rb = p.rBefore === null ? 1 : p.rBefore;
+      const g = svgEl(svg, 'g', {});
+      svgEl(g, 'title', {}, fullTime(p.time) + ' ' + (KIND_NAMES[p.kind] || p.kind) + '：' + GRADE_NAMES[p.grade] +
+        (p.rBefore === null ? '（第一次听写）' : '，听写前大约还记得 ' + pct(p.rBefore)));
+      if (rb < 1) svgEl(g, 'line', { class: 'jump', x1: X(p.time), x2: X(p.time), y1: Y(rb), y2: Y(1) });
+      svgEl(g, 'circle', { class: 'pt g' + p.grade, cx: X(p.time), cy: Y(rb), r: 5 });
+    }
   }
 
   function sendQuery(patch) {
@@ -853,7 +1017,14 @@ export function getStudyCenterHtml(nonce: string): string {
     searchTimer = setTimeout(() => sendQuery({ search: e.target.value }), 200);
   });
   // 点整行（包括复选框本身）切换勾选
+  $('cvClose').addEventListener('click', () => post({ type: 'closeCurve' }));
+  $('cvDictate').addEventListener('click', () => post({ type: 'curveDictate' }));
   $('rvBody').addEventListener('click', (e) => {
+    const cb = e.target.closest('[data-curve]');
+    if (cb) {
+      post({ type: S.curve && S.curve.key === cb.dataset.curve ? 'closeCurve' : 'openCurve', key: cb.dataset.curve });
+      return;
+    }
     const tr = e.target.closest('tr');
     if (!tr) return;
     const row = S.review.rows.find((x) => x.key === tr.dataset.key);
@@ -884,6 +1055,9 @@ export function getStudyCenterHtml(nonce: string): string {
         e.preventDefault();
         post({ type: 'hint' });
       }
+    } else if (S.screen === 'review' && S.curve && e.key === 'Escape') {
+      e.preventDefault();
+      post({ type: 'closeCurve' });
     } else if (S.screen === 'result' && e.key === 'Enter') {
       e.preventDefault();
       if (!$('continue').hidden) $('continue').click();

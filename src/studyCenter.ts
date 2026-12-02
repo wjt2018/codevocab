@@ -10,6 +10,7 @@ import { maskAnswer } from './srs/grading';
 import { ReviewLog, QuestionKind } from './srs/reviewLog';
 import { DEFAULT_REVIEW_QUERY, ReviewQuery, countByBook, parseReviewQuery, queryReviewRows } from './srs/reviewList';
 import { DictationItem, DictationSession, SessionSummary, SubmitResult, itemMode } from './srs/session';
+import { cardKey } from './srs/store';
 import { Word, bookDisplayName } from './wordbook';
 
 /** 学习中心需要播放器提供的能力 */
@@ -59,7 +60,12 @@ type FromPage =
   | { type: 'reviewSelect'; keys: string[]; on: boolean }
   /** 勾选或取消勾选当前筛选出来的全部词 */
   | { type: 'reviewSelectAll'; on: boolean }
-  | { type: 'reviewDictate' };
+  | { type: 'reviewDictate' }
+  /** 复习列表里点了某个词：打开它的遗忘曲线 */
+  | { type: 'openCurve'; key: string }
+  | { type: 'closeCurve' }
+  /** 曲线抽屉里的「听写这个词」 */
+  | { type: 'curveDictate' };
 
 type Screen = 'overview' | 'review' | 'dictation' | 'result';
 
@@ -89,6 +95,9 @@ export class StudyCenter implements vscode.Disposable {
   private reviewQuery: ReviewQuery = DEFAULT_REVIEW_QUERY;
   private reviewLimit = REVIEW_PAGE;
   private readonly selected = new Set<string>();
+  /** 复习列表上打开了哪个词的遗忘曲线 */
+  private curveKey: string | undefined;
+  private curveData: ReturnType<DailyTask['wordCurve']> | undefined;
   private readonly disposables: vscode.Disposable[] = [];
 
   constructor(
@@ -152,6 +161,49 @@ export class StudyCenter implements vscode.Disposable {
     this.endSession();
     this.screen = 'review';
     this.show();
+  }
+
+  /** 在复习列表上打开一个词的遗忘曲线；不传时用状态栏上的当前单词 */
+  showCurve(key?: string) {
+    if (key === undefined) {
+      const current = this.player.currentWord();
+      if (!current) {
+        void vscode.window.showWarningMessage('CodeVocab：当前没有单词。');
+        return;
+      }
+      key = cardKey(current.word.word);
+    }
+    if (!this.daily.cards.get(key)?.reps) {
+      void vscode.window.showInformationMessage(`CodeVocab：还没听写过 ${key}，听写一次后才有遗忘曲线。`);
+      return;
+    }
+    this.curveKey = key;
+    this.openReview();
+    void this.refreshCurve();
+  }
+
+  /** 重新算当前打开的遗忘曲线（听写过这个词后曲线会变） */
+  private async refreshCurve() {
+    const key = this.curveKey;
+    let data: StudyCenter['curveData'];
+    if (key) {
+      try {
+        const logs = (await this.log.readAll()).filter((row) => cardKey(row[1]) === key);
+        data = this.daily.wordCurve(key, logs);
+      } catch (e) {
+        console.error('[CodeVocab] 读作答日志失败', e);
+        data = this.daily.wordCurve(key, []);
+      }
+    }
+    // 读日志期间又换了词，以后来的为准
+    if (key !== this.curveKey) {
+      return;
+    }
+    this.curveData = data;
+    if (!data) {
+      this.curveKey = undefined;
+    }
+    this.postState();
   }
 
   /** 听写复习列表里勾选的词，按列表当前的排序出题 */
@@ -326,6 +378,7 @@ export class StudyCenter implements vscode.Disposable {
         break;
       case 'overview':
         this.endSession();
+        this.curveKey = undefined;
         this.screen = 'overview';
         this.postState();
         break;
@@ -333,6 +386,9 @@ export class StudyCenter implements vscode.Disposable {
         this.endSession();
         this.screen = this.returnTo;
         this.postState();
+        if (this.screen === 'review' && this.curveKey) {
+          void this.refreshCurve();
+        }
         break;
       case 'openReview':
         this.openReview();
@@ -366,6 +422,26 @@ export class StudyCenter implements vscode.Disposable {
         break;
       case 'reviewDictate':
         this.dictateSelected();
+        break;
+      case 'openCurve':
+        if (typeof m.key === 'string') {
+          this.showCurve(m.key);
+        }
+        break;
+      case 'closeCurve':
+        this.curveKey = undefined;
+        this.curveData = undefined;
+        this.postState();
+        break;
+      case 'curveDictate':
+        if (this.curveKey) {
+          const items = this.daily.itemsForKeys([this.curveKey]);
+          if (items.length) {
+            this.start(items, false, 'review');
+          } else {
+            void vscode.window.showWarningMessage('CodeVocab：这个词在单词本里找不到了（可能是自定义单词本文件被移动或删除）。');
+          }
+        }
         break;
       case 'playWord':
         if (typeof m.key === 'string') {
@@ -428,6 +504,7 @@ export class StudyCenter implements vscode.Disposable {
         forecast: this.screen === 'overview' ? this.daily.forecast() : [],
       },
       review: this.screen === 'review' ? this.reviewState() : null,
+      curve: this.screen === 'review' && this.curveKey && this.curveData?.key === this.curveKey ? this.curveData : null,
       returnTo: this.returnTo,
       question:
         session && item

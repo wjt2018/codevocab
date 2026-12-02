@@ -30,7 +30,7 @@ type FromWebview =
   /** 面板控制按钮 */
   | {
       type: 'control';
-      action: 'togglePlay' | 'toggleVisible' | 'toggleMute' | 'toggleAccent' | 'next' | 'previous' | 'dictation';
+      action: 'togglePlay' | 'toggleVisible' | 'toggleMute' | 'toggleAccent' | 'next' | 'previous' | 'dictation' | 'curve';
     }
   /** 面板单词本下拉框：切换内置单词本 */
   | { type: 'selectBook'; book: string }
@@ -93,6 +93,7 @@ export async function activate(context: vscode.ExtensionContext) {
     vscode.commands.registerCommand('codevocab.dictateCurrent', () => studyCenter.startCurrent()),
     vscode.commands.registerCommand('codevocab.openStudyCenter', () => studyCenter.open()),
     vscode.commands.registerCommand('codevocab.openReviewList', () => studyCenter.openReview()),
+    vscode.commands.registerCommand('codevocab.showCurve', () => studyCenter.showCurve()),
     vscode.commands.registerCommand('codevocab.exportData', () => exportStudyData(context, daily, reviewLog)),
     vscode.commands.registerCommand('codevocab.importData', () => importStudyData(daily, reviewLog)),
     vscode.window.registerWebviewViewProvider(VIEW_ID, player.view, {
@@ -641,6 +642,9 @@ class Player implements vscode.Disposable {
             break;
           case 'dictation':
             void vscode.commands.executeCommand('codevocab.startDictation');
+            break;
+          case 'curve':
+            void vscode.commands.executeCommand('codevocab.showCurve');
             break;
         }
         break;

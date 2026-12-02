@@ -21,9 +21,11 @@ import {
 import { Grade, Scheduler } from './srs/scheduler';
 import { ReviewRow, buildReviewRows } from './srs/reviewList';
 import { ForecastDay, dueForecast } from './srs/forecast';
+import { buildWordCurve } from './srs/curve';
+import type { ReviewLogRow } from './srs/reviewLog';
 import { buildChoices, flagsAfterAnswer, prefersChoice } from './srs/choice';
 import { DictationItem, itemMode } from './srs/session';
-import { CardStore, cardKey } from './srs/store';
+import { CardStore, FLAG_EXCLUDED, cardKey } from './srs/store';
 import { BUILTIN_BOOKS, Word, bookDisplayName, formatPhonetic, isChoiceOnlyBook, misreadNote } from './wordbook';
 
 /** “再来 N 个新词”每次追加的数量 */
@@ -228,6 +230,41 @@ export class DailyTask implements vscode.Disposable {
   /** 从今天起每天到期的词数，学习中心画柱状图用 */
   forecast(now = Date.now()): ForecastDay[] {
     return dueForecast(this.cards.entries(), now, this.settings().dayStartHour);
+  }
+
+  /** 一个词的遗忘曲线和基本信息；还没听写过时返回 undefined。logs：这个词的作答日志 */
+  wordCurve(key: string, logs: readonly ReviewLogRow[], now = Date.now()) {
+    const card = this.cards.get(key);
+    if (!card) {
+      return undefined;
+    }
+    const curve = buildWordCurve({
+      card,
+      logs,
+      now,
+      review: (c, grade, time) => this.scheduler.review(c, grade, time, card.book),
+      forgettingCurve: (t, s) => this.scheduler.forgettingCurve(t, s),
+    });
+    if (!curve) {
+      return undefined;
+    }
+    const w = this.lookupWord(key, card.book);
+    return {
+      ...curve,
+      key,
+      word: w?.word ?? key,
+      phonetic: w ? formatPhonetic(w) : '',
+      pos: w?.pos ?? '',
+      meaning: w?.meaning ?? '',
+      bookName: bookDisplayName(card.book),
+      r: this.scheduler.retrievability(card, now) ?? null,
+      reps: card.reps,
+      lapses: card.lapses,
+      excluded: (card.flags & FLAG_EXCLUDED) !== 0,
+      /** 和复习列表的「已到期」同一个界限 */
+      isDue: (card.flags & FLAG_EXCLUDED) === 0 && card.due < dayEnd(now, this.settings().dayStartHour),
+      target: this.scheduler.targetRetention,
+    };
   }
 
   /** 按卡片 key 查词条：先查来源词库，再查任务单词本和当前单词本 */

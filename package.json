@@ -126,6 +126,12 @@
         "icon": "$(list-ordered)"
       },
       {
+        "command": "codevocab.showCurve",
+        "title": "当前单词的遗忘曲线",
+        "category": "CodeVocab",
+        "icon": "$(graph-line)"
+      },
+      {
         "command": "codevocab.exportData",
         "title": "导出学习记录…",
         "category": "CodeVocab"
