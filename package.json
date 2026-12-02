@@ -124,6 +124,16 @@
         "icon": "$(list-ordered)"
       },
       {
+        "command": "codevocab.exportData",
+        "title": "导出学习记录…",
+        "category": "CodeVocab"
+      },
+      {
+        "command": "codevocab.importData",
+        "title": "导入学习记录…",
+        "category": "CodeVocab"
+      },
+      {
         "command": "codevocab.toggleDaily",
         "title": "开启 / 关闭每日任务",
         "category": "CodeVocab"

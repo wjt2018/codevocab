@@ -8,6 +8,7 @@ import { DailyTask, MORE_NEW_WORDS } from './dailyTask';
 import { WordbookLibrary } from './library';
 import { StudyCenter } from './studyCenter';
 import { ReviewLog } from './srs/reviewLog';
+import { exportStudyData, importStudyData } from './backupCommands';
 import { DAILY_KEY } from './srs/daily';
 import { CARDS_KEY, cardKey } from './srs/store';
 import { BUILTIN_BOOKS, DEFAULT_BOOK, Word, customBookId, formatPhonetic, normalizeBuiltinBook } from './wordbook';
@@ -71,7 +72,8 @@ export async function activate(context: vscode.ExtensionContext) {
   const daily = new DailyTask(context, library, () => currentBookId(vscode.workspace.getConfiguration('codevocab')));
   activeDaily = daily;
   const player = new Player(context, library, daily);
-  const studyCenter = new StudyCenter(context, daily, new ReviewLog(context.globalStorageUri.fsPath), {
+  const reviewLog = new ReviewLog(context.globalStorageUri.fsPath);
+  const studyCenter = new StudyCenter(context, daily, reviewLog, {
     suspend: () => player.suspend(),
     resume: () => player.resume(),
     currentWord: () => player.currentWord(),
@@ -88,6 +90,8 @@ export async function activate(context: vscode.ExtensionContext) {
     vscode.commands.registerCommand('codevocab.dictateCurrent', () => studyCenter.startCurrent()),
     vscode.commands.registerCommand('codevocab.openStudyCenter', () => studyCenter.open()),
     vscode.commands.registerCommand('codevocab.openReviewList', () => studyCenter.openReview()),
+    vscode.commands.registerCommand('codevocab.exportData', () => exportStudyData(context, daily, reviewLog)),
+    vscode.commands.registerCommand('codevocab.importData', () => importStudyData(daily, reviewLog)),
     vscode.window.registerWebviewViewProvider(VIEW_ID, player.view, {
       // 面板被收起时保留网页，否则一收起就停止发音
       webviewOptions: { retainContextWhenHidden: true },
