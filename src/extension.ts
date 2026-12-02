@@ -79,6 +79,7 @@ export async function activate(context: vscode.ExtensionContext) {
     resume: () => player.resume(),
     currentWord: () => player.currentWord(),
     muted: () => player.isMuted,
+    playDailyWord: (key) => player.playDailyWord(key, true),
   });
   /** 开始听写：每日任务可用时听写今日任务，否则听写当前单词 */
   const startDictation = () =>
@@ -846,13 +847,22 @@ class Player implements vscode.Disposable {
       return;
     }
     if (picked.word) {
-      if (this.source !== 'daily') {
-        await this.setPlayMode('daily');
-      }
-      const i = this.words.findIndex((w) => cardKey(w.word) === picked.word);
-      if (this.source === 'daily' && i >= 0) {
-        this.jumpTo(i);
-      }
+      await this.playDailyWord(picked.word, false);
+    }
+  }
+
+  /** 切到今日任务播放范围，跳到这个词。autoplay：没在播放时开始播放 */
+  async playDailyWord(key: string, autoplay: boolean) {
+    if (this.source !== 'daily') {
+      await this.setPlayMode('daily');
+    }
+    const i = this.words.findIndex((w) => cardKey(w.word) === key);
+    if (this.source !== 'daily' || i < 0) {
+      return;
+    }
+    this.jumpTo(i);
+    if (autoplay && !this.playing) {
+      this.togglePlay();
     }
   }
 
@@ -970,7 +980,7 @@ class Player implements vscode.Disposable {
     if (reason) {
       item.text = '$(checklist) 每日任务';
       item.tooltip = reason;
-      item.command = 'codevocab.showDaily';
+      item.command = 'codevocab.openStudyCenter';
       item.show();
       return;
     }
@@ -978,11 +988,11 @@ class Player implements vscode.Disposable {
     const done = c.newDone + c.reviewDone;
     const total = c.newTotal + c.reviewTotal;
     item.text = total > 0 && done >= total ? '$(pass) 今日完成' : `$(checklist) ${done}/${total}`;
-    // 点击打开今日任务列表，列表第一项是「开始听写」；直接听写用 Ctrl+Alt+D
-    item.command = 'codevocab.showDaily';
+    // 点击打开学习中心（主入口）；直接听写用 Ctrl+Alt+D
+    item.command = 'codevocab.openStudyCenter';
     item.tooltip =
       `今日任务：新词 ${c.newDone}/${c.newTotal}，复习 ${c.reviewDone}/${c.reviewTotal}\n` +
-      '点击查看今日任务 · Ctrl+Alt+D 开始听写';
+      '点击打开学习中心 · Ctrl+Alt+D 开始听写';
     item.show();
   }
 }

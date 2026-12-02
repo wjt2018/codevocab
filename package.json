@@ -447,11 +447,6 @@
           "group": "navigation"
         },
         {
-          "command": "codevocab.showDaily",
-          "when": "view == codevocab.player && config.codevocab.daily.enabled",
-          "group": "navigation"
-        },
-        {
           "command": "codevocab.openStudyCenter",
           "when": "view == codevocab.player",
           "group": "navigation"

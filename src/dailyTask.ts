@@ -35,6 +35,17 @@ export interface DailyCounts {
   reviewTotal: number;
 }
 
+/** 学习中心概览里的一行：今天的一个词 */
+export interface TodayWord {
+  key: string;
+  /** 查不到词条时（比如来源词库文件被删了）为卡片 key */
+  word: string;
+  pos: string;
+  meaning: string;
+  kind: 'new' | 'review';
+  done: boolean;
+}
+
 export class DailyTask implements vscode.Disposable {
   readonly cards: CardStore;
   private scheduler: Scheduler;
@@ -129,6 +140,22 @@ export class DailyTask implements vscode.Disposable {
         .filter((w): w is Word => !!w);
     }
     return this.playlistCache;
+  }
+
+  /** 今天的每个词：新词在前、复习词在后，带是否已听写 */
+  todayWords(): TodayWord[] {
+    const plan = this.today();
+    if (!plan) {
+      return [];
+    }
+    const done = new Set(plan.done);
+    const current = this.currentBook();
+    const row = (key: string, kind: TodayWord['kind']): TodayWord => {
+      const source = this.cards.get(key)?.book;
+      const w = this.library.lookup(key, [plan.book, ...(source ? [source] : []), current]);
+      return { key, word: w?.word ?? key, pos: w?.pos ?? '', meaning: w?.meaning ?? '', kind, done: done.has(key) };
+    };
+    return [...plan.newWords.map((k) => row(k, 'new')), ...plan.reviewWords.map((k) => row(k, 'review'))];
   }
 
   // ---- 听写 ----

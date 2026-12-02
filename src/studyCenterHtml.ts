@@ -32,7 +32,27 @@ export function getStudyCenterHtml(nonce: string): string {
     border: 1px solid var(--vscode-panel-border, rgba(128,128,128,.4)); opacity: .8;
   }
 
+  /* 顶部标签 */
+  .tabs { display: flex; gap: 4px; margin-bottom: 20px; border-bottom: 1px solid var(--vscode-panel-border, rgba(128,128,128,.3)); }
+  .tabs button {
+    background: none; color: var(--vscode-foreground); opacity: .7; padding: 6px 12px;
+    border-bottom: 2px solid transparent; margin-bottom: -1px;
+  }
+  .tabs button:hover { background: none; opacity: 1; }
+  .tabs button.on { opacity: 1; border-bottom-color: var(--vscode-focusBorder); }
+
   /* 概览 */
+  .links { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+  .links button { padding: 3px 10px; font-size: .95em; }
+  h2.group { font-size: 1em; font-weight: 600; margin: 24px 0 4px; opacity: .8; }
+  table.today { width: 100%; border-collapse: collapse; }
+  .today td { padding: 4px 8px; border-bottom: 1px solid var(--vscode-panel-border, rgba(128,128,128,.2)); }
+  .today td.mark { width: 1.5em; }
+  .today td.word { font-family: var(--vscode-editor-font-family); white-space: nowrap; }
+  .today td.meaning { opacity: .8; width: 100%; }
+  .today td.play { text-align: right; }
+  .today td.play button { padding: 1px 8px; }
+  .today tr.done td.word, .today tr.done td.meaning { opacity: .5; }
   .stats { display: flex; gap: 32px; margin: 8px 0 4px; }
   .stat .num { font-size: 2em; font-weight: 600; }
   .stat .label { opacity: .7; }
@@ -115,10 +135,17 @@ export function getStudyCenterHtml(nonce: string): string {
 </head>
 <body>
 
+<!-- 顶部标签：概览和复习列表时显示 -->
+<nav class="tabs" id="tabs" hidden>
+  <button data-tab="overview">今日任务</button>
+  <button data-tab="review" id="tabReview">复习列表</button>
+</nav>
+
 <!-- 今日概览 -->
 <section id="overview" hidden>
   <h1>今日任务 <span class="muted" id="ovDate"></span></h1>
   <p class="warn" id="ovReason" hidden></p>
+  <div class="buttons" id="ovEnableBox" hidden><button id="ovEnable">开启每日任务</button></div>
   <div id="ovStats" class="stats">
     <div class="stat"><div class="num" id="ovNew">0/0</div><div class="label">新词</div></div>
     <div class="stat"><div class="num" id="ovReview">0/0</div><div class="label">复习</div></div>
@@ -129,8 +156,12 @@ export function getStudyCenterHtml(nonce: string): string {
     <button id="ovMore" class="secondary" hidden>再来 10 个新词</button>
     <button id="ovCurrent" class="secondary">听写当前单词</button>
     <button id="ovLast" class="secondary" hidden>查看上一组结果</button>
-    <button id="ovReviewList" class="secondary" hidden>复习列表</button>
   </div>
+  <div class="links" id="ovLinks">
+    <button id="ovRegenerate" class="secondary" title="按当前设置重新抽，已听写的保留">重新生成今日任务</button>
+    <button id="ovSettings" class="secondary">每日任务设置</button>
+  </div>
+  <div id="ovWords"></div>
   <p class="muted" style="margin-top:24px">听写时：<kbd>Enter</kbd> 提交 / 继续 · <kbd>1</kbd>–<kbd>4</kbd> 选择 · <kbd>Ctrl</kbd>+<kbd>Space</kbd> 重播 · <kbd>Ctrl</kbd>+<kbd>H</kbd> 提示 · <kbd>Esc</kbd> 退出</p>
 </section>
 
@@ -138,7 +169,6 @@ export function getStudyCenterHtml(nonce: string): string {
 <section id="review" hidden>
   <div class="header">
     <h1>复习列表 <span class="muted" id="rvSummary"></span></h1>
-    <button id="rvBack" class="secondary">返回概览</button>
   </div>
   <div class="toolbar">
     <span class="seg">
@@ -285,6 +315,10 @@ export function getStudyCenterHtml(nonce: string): string {
   function showScreen(name) {
     for (const id of ['overview', 'review', 'dictation', 'result']) $(id).hidden = id !== name;
     document.body.classList.toggle('wide', name === 'review');
+    const tabbed = name === 'overview' || name === 'review';
+    $('tabs').hidden = !tabbed;
+    for (const b of document.querySelectorAll('[data-tab]')) b.classList.toggle('on', b.dataset.tab === name);
+    if (S) $('tabReview').textContent = '复习列表' + (S.overview.cardCount ? '（' + S.overview.cardCount + '）' : '');
   }
 
   function render() {
@@ -301,7 +335,9 @@ export function getStudyCenterHtml(nonce: string): string {
     const c = o.counts;
     $('ovDate').textContent = o.date || '';
     $('ovReason').hidden = !o.reason;
-    $('ovReason').textContent = o.reason || '';
+    $('ovReason').textContent = o.enabled ? o.reason || '' : '每日任务没有开启：开启后每天从单词本里抽一批新词，加上到期要复习的词。';
+    $('ovEnableBox').hidden = o.enabled;
+    $('ovLinks').hidden = !!o.reason;
     $('ovStats').hidden = !!o.reason;
     $('ovNew').textContent = c.newDone + '/' + c.newTotal;
     $('ovReview').textContent = c.reviewDone + '/' + c.reviewTotal;
@@ -315,8 +351,45 @@ export function getStudyCenterHtml(nonce: string): string {
     $('ovCurrent').hidden = !o.current;
     $('ovCurrent').textContent = '听写当前单词：' + (o.current || '');
     $('ovLast').hidden = !S.result;
-    $('ovReviewList').hidden = !o.cardCount;
-    $('ovReviewList').textContent = '复习列表（' + o.cardCount + ' 个词）';
+    renderTodayWords(o.words || [], c);
+  }
+
+  /** 今天的每个词，分新词和复习两组；点 ▶ 从这个词开始播放 */
+  function renderTodayWords(words, c) {
+    const box = $('ovWords');
+    box.textContent = '';
+    const groups = [
+      ['new', '新词 ' + c.newDone + ' / ' + c.newTotal],
+      ['review', '复习 ' + c.reviewDone + ' / ' + c.reviewTotal],
+    ];
+    for (const [kind, title] of groups) {
+      const list = words.filter((w) => w.kind === kind);
+      if (!list.length) continue;
+      const h = document.createElement('h2');
+      h.className = 'group';
+      h.textContent = title;
+      box.appendChild(h);
+      const table = document.createElement('table');
+      table.className = 'today';
+      for (const w of list) {
+        const tr = document.createElement('tr');
+        if (w.done) tr.className = 'done';
+        cell(tr, w.done ? '✔' : '○', 'mark ' + (w.done ? 'ok' : 'muted'), w.done ? '已听写' : '还没听写');
+        cell(tr, w.word, 'word');
+        cell(tr, [w.pos, w.meaning].filter(Boolean).join(' '), 'meaning');
+        const td = document.createElement('td');
+        td.className = 'play';
+        const b = document.createElement('button');
+        b.className = 'secondary';
+        b.textContent = '▶';
+        b.title = '从这个词开始播放今日任务';
+        b.dataset.key = w.key;
+        td.appendChild(b);
+        tr.appendChild(td);
+        table.appendChild(tr);
+      }
+      box.appendChild(table);
+    }
   }
 
   // ---- 复习列表 ----
@@ -676,8 +749,19 @@ export function getStudyCenterHtml(nonce: string): string {
   $('rebuild').addEventListener('click', () => { unlock(); post({ type: 'rebuild' }); });
   $('continue').addEventListener('click', () => { unlock(); post({ type: 'startDaily' }); });
   $('back').addEventListener('click', () => post({ type: 'back' }));
-  $('ovReviewList').addEventListener('click', () => post({ type: 'openReview' }));
-  $('rvBack').addEventListener('click', () => post({ type: 'overview' }));
+  for (const b of document.querySelectorAll('[data-tab]')) {
+    b.addEventListener('click', () => {
+      if (S && S.screen === b.dataset.tab) return;
+      post({ type: b.dataset.tab === 'review' ? 'openReview' : 'overview' });
+    });
+  }
+  $('ovEnable').addEventListener('click', () => post({ type: 'enableDaily' }));
+  $('ovRegenerate').addEventListener('click', () => post({ type: 'regenerate' }));
+  $('ovSettings').addEventListener('click', () => post({ type: 'dailySettings' }));
+  $('ovWords').addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-key]');
+    if (b) post({ type: 'playWord', key: b.dataset.key });
+  });
   $('rvDictate').addEventListener('click', () => { unlock(); post({ type: 'reviewDictate' }); });
   $('rvClear').addEventListener('click', () => post({ type: 'reviewSelectAll', on: false }));
   $('rvMore').addEventListener('click', () => post({ type: 'reviewMore' }));

@@ -22,6 +22,8 @@ export interface PlayerHooks {
   currentWord(): { word: Word; book: string } | undefined;
   /** 当前是否静音：静音时用「看中文写英文」 */
   muted(): boolean;
+  /** 切到今日任务播放范围，从这个词开始播放 */
+  playDailyWord(key: string): Promise<void>;
 }
 
 /** 网页 -> 插件 */
@@ -39,6 +41,11 @@ type FromPage =
   | { type: 'rebuild' }
   | { type: 'overview' }
   | { type: 'moreNewWords' }
+  /** 概览里点了今天某个词的播放按钮 */
+  | { type: 'playWord'; key: string }
+  | { type: 'regenerate' }
+  | { type: 'dailySettings' }
+  | { type: 'enableDaily' }
   /** 网页发现系统里没有英文语音，改成看中文写英文 */
   | { type: 'noVoice' }
   /** 用户手动切换题型 */
@@ -360,6 +367,21 @@ export class StudyCenter implements vscode.Disposable {
       case 'reviewDictate':
         this.dictateSelected();
         break;
+      case 'playWord':
+        if (typeof m.key === 'string') {
+          void this.player.playDailyWord(m.key);
+        }
+        break;
+      case 'regenerate':
+        // 命令里有确认对话框；重新生成后今日任务会通知概览刷新
+        void vscode.commands.executeCommand('codevocab.regenerateDaily');
+        break;
+      case 'dailySettings':
+        void vscode.commands.executeCommand('workbench.action.openSettings', 'codevocab.daily');
+        break;
+      case 'enableDaily':
+        void vscode.commands.executeCommand('codevocab.enableDaily');
+        break;
       case 'moreNewWords':
         void this.daily.moreNewWords(MORE_NEW_WORDS).then((added) => {
           if (!added) {
@@ -402,6 +424,7 @@ export class StudyCenter implements vscode.Disposable {
         batchSize: this.batchSize(),
         current: this.player.currentWord()?.word.word ?? null,
         cardCount: this.daily.cards.size,
+        words: this.screen === 'overview' ? this.daily.todayWords() : [],
       },
       review: this.screen === 'review' ? this.reviewState() : null,
       returnTo: this.returnTo,
