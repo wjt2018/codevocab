@@ -4,6 +4,8 @@
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-02
+
 ### 新增
 
 - 听写新增「听音选义」题型：听发音，从四个中文释义里选一个，按 `1`–`4` 或点选项作答。第一次学的新词先出这个题型，选对一次后，以后复习再考拼写；选错的词下次复习还出听音选义。三个干扰项来自同一本单词本，词性相同、意思和正确答案不重复。选择题答对最高评「良好」，选错直接公布答案。静音或没有英文语音时改为「看英文选中文」。
@@ -102,7 +104,8 @@
 - 发音面板：显示完整释义和语音检测结果，提供播放控制按钮、进度条和跳转输入框。
 - 自动记住每本单词本的播放进度。
 
-[Unreleased]: https://github.com/wjt2018/codevocab/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/wjt2018/codevocab/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/wjt2018/codevocab/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/wjt2018/codevocab/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/wjt2018/codevocab/compare/v0.2.1...v0.3.0
 [0.2.1]: https://github.com/wjt2018/codevocab/compare/v0.2.0...v0.2.1
