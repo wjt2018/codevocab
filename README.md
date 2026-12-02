@@ -292,6 +292,9 @@ CodeVocab 使用的是操作系统自带的语音，音质取决于系统。Wind
 **想只看不听？**
 按 `Ctrl+Alt+M` 打开静音，单词照常在状态栏轮播。如果只想听英文不听中文，关掉 `codevocab.speakMeaning`。
 
+**装了插件后，某些字母或符号打不出来？**
+Windows 把 AltGr 键当作 `Ctrl+Alt`。如果你用波兰语、德语、捷克语、克罗地亚语、美式国际等需要 AltGr 打字的键盘布局，CodeVocab 的 `Ctrl+Alt+字母` 快捷键可能会拦住这些字符，比如波兰语的 ł（`AltGr+L`）、德语的 µ（`AltGr+M`）。打开「键盘快捷方式」（`Ctrl+K Ctrl+S`），搜索 `codevocab`，把冲突的快捷键删掉或改成别的组合即可。中文、美式英语键盘不受影响。
+
 **会上传我的数据吗？**
 不会。CodeVocab 不联网，不收集任何数据。播放进度和作答记录只保存在本机。复习记录保存在 VS Code 里，如果你开了 VS Code 自带的「设置同步」（Settings Sync），它会随你的账号同步到其他电脑；没开的话可以用「导出学习记录」手动迁移。
 
@@ -337,4 +340,4 @@ CodeVocab 使用的是操作系统自带的语音，音质取决于系统。Wind
 - **Daily task and dictation**: each day picks a batch of new words plus the words due for review. Short dictation rounds (listen and type) are graded automatically and scheduled with [FSRS](https://github.com/open-spaced-repetition/ts-fsrs). A review list shows how well you know each word, and your study records can be exported and imported.
 - **Private and offline**: speech uses your operating system's built-in voices; no network access and no data collection.
 
-Shortcuts: `Ctrl+Alt+P` play/pause · `Ctrl+Alt+M` mute · `Ctrl+Alt+H` show/hide · `Ctrl+Alt+[` / `]` previous/next · `Ctrl+Alt+G` jump to word · `Ctrl+Alt+D` start dictation · `Ctrl+Alt+L` study center.
+Shortcuts: `Ctrl+Alt+P` play/pause · `Ctrl+Alt+M` mute · `Ctrl+Alt+H` show/hide · `Ctrl+Alt+[` / `]` previous/next · `Ctrl+Alt+G` jump to word · `Ctrl+Alt+D` start dictation · `Ctrl+Alt+L` study center. On Windows, AltGr acts as `Ctrl+Alt`; if a shortcut blocks a character on your keyboard layout (e.g. Polish ł), remove or rebind it in Keyboard Shortcuts.
