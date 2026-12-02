@@ -10,7 +10,7 @@ import { maskAnswer } from './srs/grading';
 import { ReviewLog, QuestionKind } from './srs/reviewLog';
 import { DEFAULT_REVIEW_QUERY, ReviewQuery, countByBook, parseReviewQuery, queryReviewRows } from './srs/reviewList';
 import { DictationItem, DictationSession, SessionSummary, SubmitResult, itemMode } from './srs/session';
-import { Word, bookDisplayName, isDictationBook } from './wordbook';
+import { Word, bookDisplayName } from './wordbook';
 
 /** 学习中心需要播放器提供的能力 */
 export interface PlayerHooks {
@@ -133,10 +133,6 @@ export class StudyCenter implements vscode.Disposable {
     const current = this.player.currentWord();
     if (!current) {
       void vscode.window.showWarningMessage('CodeVocab：当前没有单词。');
-      return;
-    }
-    if (!isDictationBook(current.book)) {
-      void vscode.window.showWarningMessage('CodeVocab：「程序员易读错词」只能播放，不能听写。');
       return;
     }
     this.start([this.daily.itemFor(current.word, current.book)], false, this.screen === 'review' ? 'review' : 'overview');
@@ -422,6 +418,7 @@ export class StudyCenter implements vscode.Disposable {
               meaning: item.choices ? '' : maskAnswer(item.meaning, [item.word, ...(item.variants ?? [])]),
               options: item.choices?.options.map((o) => maskAnswer(o, [item.word, ...(item.variants ?? [])])) ?? null,
               answerIndex: item.choices && session.isAnswered ? item.choices.answer : null,
+              note: session.isAnswered ? item.note ?? '' : '',
               pos: item.pos ?? '',
               speak: item.speak || item.word,
               word: item.word,

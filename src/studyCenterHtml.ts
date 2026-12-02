@@ -534,9 +534,13 @@ export function getStudyCenterHtml(nonce: string): string {
       const text = q.word + (q.phonetic ? '  ' + q.phonetic : '') + '  ' + answer;
       if (f.outcome === 'correct') {
         line(box, 'ok', '✔ ' + text);
-        if (!autoNext) autoNext = setTimeout(() => post({ type: 'next' }), 1200);
+        // 有误读说明时多留点时间看，不自动进入下一题
+        if (q.note) line(box, 'muted', '⚠ ' + q.note);
+        if (q.note) line(box, 'muted', '按 Enter 继续');
+        else if (!autoNext) autoNext = setTimeout(() => post({ type: 'next' }), 1200);
       } else if (f.outcome === 'wrong') {
         line(box, 'bad', '✖ ' + text);
+        if (q.note) line(box, 'muted', '⚠ ' + q.note);
         line(box, 'muted', '按 Enter 继续');
         if (spokenReveal !== q.id && q.kind === 'listen' && unlocked) {
           spokenReveal = q.id;

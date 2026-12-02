@@ -23,7 +23,7 @@ import { ReviewRow, buildReviewRows } from './srs/reviewList';
 import { buildChoices } from './srs/choice';
 import { DictationItem } from './srs/session';
 import { CardStore, cardKey } from './srs/store';
-import { BUILTIN_BOOKS, Word, bookDisplayName, formatPhonetic, isChoiceOnlyBook, isDictationBook } from './wordbook';
+import { BUILTIN_BOOKS, Word, bookDisplayName, formatPhonetic, isChoiceOnlyBook, misreadNote } from './wordbook';
 
 /** “再来 N 个新词”每次追加的数量 */
 export const MORE_NEW_WORDS = 10;
@@ -90,9 +90,6 @@ export class DailyTask implements vscode.Disposable {
   unavailableReason(): string | undefined {
     if (!this.enabled) {
       return '每日任务未开启';
-    }
-    if (!isDictationBook(this.taskBook())) {
-      return `「${BUILTIN_BOOKS[this.taskBook()]}」只能播放，不能用作每日任务。请换一本单词本，或在设置里指定每日任务单词本。`;
     }
     return undefined;
   }
@@ -171,7 +168,11 @@ export class DailyTask implements vscode.Disposable {
   private makeItem(word: Word, sourceBook: string, recordBook: string): DictationItem {
     const item = toDictationItem(word, recordBook);
     const card = this.cards.get(item.key);
-    if (isChoiceOnlyBook(sourceBook) || !card || card.reps === 0) {
+    const choiceOnly = isChoiceOnlyBook(sourceBook);
+    if (choiceOnly) {
+      item.note = misreadNote(word);
+    }
+    if (choiceOnly || !card || card.reps === 0) {
       const choices = buildChoices(word, this.library.get(sourceBook) ?? []);
       if (choices) {
         item.choices = choices;
@@ -382,7 +383,7 @@ export class DailyTask implements vscode.Disposable {
     }
     const plan = this.today();
     if (!plan) {
-      // 比如从「程序员易读错词」切到了可以听写的单词本
+      // 比如刚开启每日任务
       if (e.affectsConfiguration('codevocab')) {
         this.ensureToday();
         this.refresh();

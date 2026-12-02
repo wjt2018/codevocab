@@ -29,6 +29,8 @@ export interface DictationItem {
   book: string;
   /** 有选项时是听音选义（选择题），没有时是拼写题 */
   choices?: Choices;
+  /** 答完后显示的补充说明，比如「程序员易读错词」的常见误读 */
+  note?: string;
 }
 
 /** 题目的作答方式：spell 键入拼写；choice 四个中文释义选一个 */

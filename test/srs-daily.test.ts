@@ -22,7 +22,7 @@ import {
   seededRandom,
 } from '../src/srs/daily';
 import { CardRecord, FLAG_EXCLUDED, Memento } from '../src/srs/store';
-import { isDictationBook } from '../src/wordbook';
+import { isChoiceOnlyBook, misreadNote } from '../src/wordbook';
 
 /** 本地时间，测试结果和运行环境的时区无关 */
 const local = (y: number, m: number, d: number, h = 0, min = 0) => new Date(y, m - 1, d, h, min).getTime();
@@ -202,8 +202,14 @@ test('种子随机：同一个种子序列相同，分布大致均匀', () => {
   assert.ok(buckets.every((n) => n > 850 && n < 1150), buckets.join(','));
 });
 
-test('程序员易读错词只能播放，不能听写', () => {
-  assert.equal(isDictationBook('mispronounced'), false);
-  assert.equal(isDictationBook('cet4'), true);
-  assert.equal(isDictationBook('custom:my.json'), true);
+test('程序员易读错词只出听音选义；答完后显示的误读说明取自 ⚠ 开头的行', () => {
+  assert.equal(isChoiceOnlyBook('mispronounced'), true);
+  assert.equal(isChoiceOnlyBook('cet4'), false);
+  assert.equal(isChoiceOnlyBook('custom:my.json'), false);
+  assert.equal(
+    misreadNote({ word: 'GNU', meaning: '自由软件项目', detail: '【读音】n. 自由软件项目\n⚠ 常见误读：读作一个音节 /ɡnuː/' }),
+    '读作一个音节 /ɡnuː/',
+  );
+  assert.equal(misreadNote({ word: 'cache', meaning: '缓存', detail: '【计算机】缓存' }), undefined);
+  assert.equal(misreadNote({ word: 'cache', meaning: '缓存' }), undefined);
 });
