@@ -105,7 +105,7 @@ export interface AnswerEvent {
   /** 学习日 */
   day: string;
   word: string;
-  mode: 'spell' | 'choice';
+  mode: 'spell' | 'choice' | 'pronounce';
   grade: Grade;
   elapsedMs: number;
 }

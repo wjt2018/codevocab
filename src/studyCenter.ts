@@ -341,6 +341,9 @@ export class StudyCenter implements vscode.Disposable {
 
   /** 作答日志里的题型 */
   private logKind(item: DictationItem): QuestionKind {
+    if (itemMode(item) === 'pronounce') {
+      return 'pronounce';
+    }
     if (itemMode(item) === 'choice') {
       return this.kind === 'listen' ? 'choice' : 'wordChoice';
     }
@@ -601,9 +604,12 @@ export class StudyCenter implements vscode.Disposable {
               kind: this.kind,
               kindReason: this.kindReason,
               mode: itemMode(item),
-              // 选择题的释义就是答案，放在选项里，题干不显示
-              meaning: item.choices ? '' : maskAnswer(item.meaning, [item.word, ...(item.variants ?? [])]),
-              options: item.choices?.options.map((o) => maskAnswer(o, [item.word, ...(item.variants ?? [])])) ?? null,
+              // 听音选义的释义就是答案，放在选项里，题干不显示；选正确读音的题干显示单词和释义
+              meaning: itemMode(item) === 'choice' ? '' : maskAnswer(item.meaning, itemMode(item) === 'pronounce' ? [] : [item.word, ...(item.variants ?? [])]),
+              options:
+                itemMode(item) === 'pronounce'
+                  ? item.choices?.options ?? null
+                  : item.choices?.options.map((o) => maskAnswer(o, [item.word, ...(item.variants ?? [])])) ?? null,
               answerIndex: item.choices && session.isAnswered ? item.choices.answer : null,
               note: session.isAnswered ? item.note ?? '' : '',
               pos: item.pos ?? '',

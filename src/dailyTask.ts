@@ -39,7 +39,7 @@ import {
   weekSummary,
 } from './srs/stats';
 import type { ReviewLogRow } from './srs/reviewLog';
-import { buildChoices, flagsAfterAnswer, prefersChoice } from './srs/choice';
+import { buildChoices, buildPronunciationChoices, flagsAfterAnswer, prefersChoice } from './srs/choice';
 import { DictationItem, SessionSummary, itemMode } from './srs/session';
 import { CardRecord, CardStore, FLAG_EXCLUDED, cardKey } from './srs/store';
 import { BUILTIN_BOOKS, Word, bookDisplayName, formatPhonetic, isChoiceOnlyBook, misreadNote } from './wordbook';
@@ -230,7 +230,11 @@ export class DailyTask implements vscode.Disposable {
     if (choiceOnly) {
       item.note = misreadNote(word);
     }
-    if (choiceOnly || prefersChoice(card)) {
+    // 易读错词听音选义选对过一次后，改考选正确读音；词条没有错误读音时仍出听音选义
+    const pronounce = choiceOnly && !prefersChoice(card) ? buildPronunciationChoices(word) : undefined;
+    if (pronounce) {
+      item.choices = pronounce;
+    } else if (choiceOnly || prefersChoice(card)) {
       const choices = buildChoices(word, this.library.get(sourceBook) ?? []);
       if (choices) {
         item.choices = choices;

@@ -906,7 +906,7 @@ export function getStudyCenterHtml(nonce: string): string {
 
   // ---- 单词遗忘曲线 ----
   const GRADE_NAMES = { 1: '忘记', 2: '困难', 3: '良好', 4: '简单' };
-  const KIND_NAMES = { listen: '听音写词', read: '看中文写英文', choice: '听音选义', wordChoice: '看英文选中文' };
+  const KIND_NAMES = { listen: '听音写词', read: '看中文写英文', choice: '听音选义', wordChoice: '看英文选中文', pronounce: '选正确读音' };
   const pad2 = (n) => String(n).padStart(2, '0');
   const md = (t) => { const d = new Date(t); return (d.getMonth() + 1) + '/' + d.getDate(); };
   const fullTime = (t) => { const d = new Date(t); return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()) + ' ' + pad2(d.getHours()) + ':' + pad2(d.getMinutes()); };
@@ -1022,12 +1022,17 @@ export function getStudyCenterHtml(nonce: string): string {
     $('progress').textContent = (q.retest ? '组末重考 ' : '') + q.index + ' / ' + q.total + (q.practice ? ' · 练习' : '');
     const listen = q.kind === 'listen';
     const choice = q.mode === 'choice';
+    // 选正确读音：只看文字，答题前不能出声（一读就知道答案了），答完再读正确读音
+    const pron = q.mode === 'pronounce';
+    const pick = choice || pron;
+    const speakFirst = listen && !pron;
     const REASONS = { muted: '（发音面板已静音）', noVoice: '（系统里没有找到英文语音）', chosen: '' };
     const NAMES = choice ? ['听音选义', '看英文选中文'] : ['听音写词', '看中文写英文'];
     $('kindLabel').textContent =
-      (q.retest ? '组末重考，不改变评分 · ' : '') + (listen ? NAMES[0] : NAMES[1] + (REASONS[q.kindReason] || ''));
+      (q.retest ? '组末重考，不改变评分 · ' : '') +
+      (pron ? '选正确读音' : listen ? NAMES[0] : NAMES[1] + (REASONS[q.kindReason] || ''));
     $('switchKind').textContent = listen ? '改为' + NAMES[1] : '🔊 改为' + NAMES[0];
-    $('switchKind').hidden = q.answered;
+    $('switchKind').hidden = q.answered || pron;
     // 判断为没有英文语音时，列出浏览器实际看到的语音，方便排查
     $('voiceList').hidden = q.kindReason !== 'noVoice';
     if (q.kindReason === 'noVoice') {
@@ -1035,13 +1040,17 @@ export function getStudyCenterHtml(nonce: string): string {
       $('voiceList').textContent = '检测到的语音：' + (list.join('、') || '无');
     }
     // 刚从看中文写英文切到听音写词：重新计时并朗读
-    const switchedToListen = !isNew && lastKind === 'read' && listen && !q.answered;
+    const switchedToListen = !isNew && lastKind === 'read' && speakFirst && !q.answered;
     lastKind = q.kind;
     if (switchedToListen) {
       startAt = null;
       if (unlocked) speakQuestion();
     }
-    if (choice) {
+    if (pron) {
+      $('pos').textContent = q.pos;
+      $('meaning').textContent = q.word + '  ' + q.meaning;
+      $('meaning').className = 'word';
+    } else if (choice) {
       // 听音选义只听发音；看英文选中文显示单词和音标
       $('pos').textContent = listen ? '' : q.pos;
       $('meaning').textContent = listen ? '听发音，选出它的意思' : q.word + (q.phonetic ? '  ' + q.phonetic : '');
@@ -1051,11 +1060,12 @@ export function getStudyCenterHtml(nonce: string): string {
       $('meaning').textContent = q.meaning;
       $('meaning').className = '';
     }
-    $('audioButtons').hidden = !listen;
+    // 选正确读音答完后可以重播正确读音
+    $('audioButtons').hidden = !(speakFirst || (pron && listen && q.answered));
     renderChoices(q);
-    $('answer').hidden = choice;
-    $('hint').hidden = choice;
-    $('hintBtn').hidden = choice;
+    $('answer').hidden = pick;
+    $('hint').hidden = pick;
+    $('hintBtn').hidden = pick;
     $('answer').placeholder = listen ? '写出听到的单词，按 Enter 提交' : '写出这个意思对应的英文单词，按 Enter 提交';
     $('hint').textContent = q.hint || '';
     $('answer').disabled = q.answered;
@@ -1063,23 +1073,24 @@ export function getStudyCenterHtml(nonce: string): string {
     $('skipBtn').disabled = q.answered;
     $('submitBtn').textContent = q.answered ? '下一题' : '提交';
     // 选择题点选项就是提交，没答时不需要「提交」按钮
-    $('submitBtn').hidden = choice && !q.answered;
+    $('submitBtn').hidden = pick && !q.answered;
     renderFeedback(q);
 
-    const needGate = listen && !unlocked && !q.answered;
+    const needGate = speakFirst && !unlocked && !q.answered;
     $('gate').hidden = !needGate;
     if (isNew && !q.answered) {
-      if (!listen) startAt = performance.now();
+      if (!speakFirst) startAt = performance.now();
       else if (!needGate) speakQuestion();
     }
-    if (!q.answered && !needGate && !choice) $('answer').focus();
+    if (!q.answered && !needGate && !pick) $('answer').focus();
     checkVoice();
   }
 
   function renderChoices(q) {
     const box = $('choices');
-    box.hidden = q.mode !== 'choice';
-    if (q.mode !== 'choice') return;
+    const pick = q.mode === 'choice' || q.mode === 'pronounce';
+    box.hidden = !pick;
+    if (!pick) return;
     box.textContent = '';
     const f = q.feedback;
     q.options.forEach((text, i) => {
@@ -1102,7 +1113,7 @@ export function getStudyCenterHtml(nonce: string): string {
 
   function choose(index) {
     const q = S && S.question;
-    if (!q || q.mode !== 'choice' || q.answered || !q.options || index >= q.options.length) return;
+    if (!q || (q.mode !== 'choice' && q.mode !== 'pronounce') || q.answered || !q.options || index >= q.options.length) return;
     post({ type: 'choose', index, elapsedMs: elapsed() });
   }
 
@@ -1123,6 +1134,18 @@ export function getStudyCenterHtml(nonce: string): string {
     box.textContent = '';
     const f = q.feedback;
     if (!f) return;
+    if (q.mode === 'pronounce') {
+      // 答对答错都读一遍正确读音，等用户按 Enter 再继续
+      const answer = q.options[q.answerIndex] || '';
+      line(box, f.outcome === 'correct' ? 'ok' : 'bad', (f.outcome === 'correct' ? '✔ ' : '✖ ') + q.word + '  ' + answer);
+      if (q.note) line(box, 'muted', '⚠ ' + q.note);
+      line(box, 'muted', '按 Enter 继续');
+      if (spokenReveal !== q.id && q.kind === 'listen' && unlocked) {
+        spokenReveal = q.id;
+        say(q.speak, false);
+      }
+      return;
+    }
     if (q.mode === 'choice') {
       const answer = q.options[q.answerIndex] || '';
       const text = q.word + (q.phonetic ? '  ' + q.phonetic : '') + '  ' + answer;
@@ -1200,6 +1223,7 @@ export function getStudyCenterHtml(nonce: string): string {
         add('', name);
         add('err', x.skipped && !x.wrongAnswer ? 'error: skipped'
           : x.mode === 'choice' ? "error: wrong meaning '" + (x.wrongAnswer || '') + "'"
+          : x.mode === 'pronounce' ? "error: wrong pronunciation " + (x.wrongAnswer || '')
           : "error: expected '" + x.word + "', found '" + (x.wrongAnswer || '') + "'");
       } else if (x.grade === 2) {
         add('warnc', '  ⚠ ');
@@ -1349,7 +1373,7 @@ export function getStudyCenterHtml(nonce: string): string {
       } else if (e.key === 'Escape') {
         e.preventDefault();
         post({ type: 'exit' });
-      } else if (S.question && S.question.mode === 'choice' && /^[1-9]$/.test(e.key) && !e.ctrlKey && !e.altKey && !e.metaKey) {
+      } else if (S.question && (S.question.mode === 'choice' || S.question.mode === 'pronounce') && /^[1-9]$/.test(e.key) && !e.ctrlKey && !e.altKey && !e.metaKey) {
         e.preventDefault();
         if (!$('gate').hidden) return;
         unlock();
@@ -1357,7 +1381,9 @@ export function getStudyCenterHtml(nonce: string): string {
       } else if (e.ctrlKey && (e.code === 'Space' || e.key === ' ')) {
         e.preventDefault();
         unlock();
-        if (S.question && S.question.kind === 'listen') say(S.question.speak, false);
+        // 选正确读音答题前不能出声
+        const sq = S.question;
+        if (sq && sq.kind === 'listen' && !(sq.mode === 'pronounce' && !sq.answered)) say(sq.speak, false);
       } else if (e.ctrlKey && (e.key === 'h' || e.key === 'H')) {
         e.preventDefault();
         post({ type: 'hint' });
