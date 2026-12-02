@@ -4,6 +4,8 @@
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-03
+
 ### 新增
 
 - 学习中心「今日任务」页新增未来 14 天要复习的词数柱状图：每天一根柱子，分「第一次复习」和「复习过的老词」两种颜色，一眼看出哪天会堆积。今天的柱子包括已经过期还没复习的词。鼠标悬停显示具体数字。
@@ -121,7 +123,8 @@
 - 发音面板：显示完整释义和语音检测结果，提供播放控制按钮、进度条和跳转输入框。
 - 自动记住每本单词本的播放进度。
 
-[Unreleased]: https://github.com/wjt2018/codevocab/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/wjt2018/codevocab/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/wjt2018/codevocab/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/wjt2018/codevocab/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/wjt2018/codevocab/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/wjt2018/codevocab/compare/v0.2.1...v0.3.0
