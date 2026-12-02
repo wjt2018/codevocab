@@ -61,8 +61,8 @@ test('同一天重新生成，结果完全一样', () => {
   const a = generateDaily(input());
   const b = generateDaily(input({ now: local(2026, 12, 2, 3) }));
   assert.deepEqual(a, b);
-  assert.equal(a.newWords.length, 20);
-  assert.equal(new Set(a.newWords).size, 20);
+  assert.equal(a.newWords.length, 10);
+  assert.equal(new Set(a.newWords).size, 10);
 });
 
 test('换一天或换词库，抽到的新词不一样', () => {
@@ -98,11 +98,11 @@ test('复习词：今天结束前到期的都算，按保持率从低到高，�
 test('配比：复习多时少给新词，复习超过上限时顺延', () => {
   const cards = Array.from({ length: 150 }, (_, i): [string, CardRecord] => [`old${i}`, card({ stability: i })]);
   const plan = generateDaily(input({ cards }));
-  assert.equal(plan.reviewWords.length, 100);
-  assert.equal(plan.newWords.length, 20);
-  const tight = generateDaily(input({ cards, settings: { ...DEFAULT_DAILY_SETTINGS, maxTotal: 110 } }));
-  assert.equal(tight.newWords.length, 10);
-  const none = generateDaily(input({ cards, settings: { ...DEFAULT_DAILY_SETTINGS, maxTotal: 90 } }));
+  assert.equal(plan.reviewWords.length, 30);
+  assert.equal(plan.newWords.length, 10);
+  const tight = generateDaily(input({ cards, settings: { ...DEFAULT_DAILY_SETTINGS, maxTotal: 35 } }));
+  assert.equal(tight.newWords.length, 5);
+  const none = generateDaily(input({ cards, settings: { ...DEFAULT_DAILY_SETTINGS, maxTotal: 25 } }));
   assert.equal(none.newWords.length, 0);
   assert.equal(generateDaily(input({ settings: { ...DEFAULT_DAILY_SETTINGS, newWords: 0 } })).newWords.length, 0);
 });
@@ -114,9 +114,9 @@ test('词库里的词不够时，有多少给多少', () => {
 test('再来 N 个：追加不重复的新词，可以复现', () => {
   const plan = generateDaily(input());
   const more = appendNewWords(plan, BOOK, new Map(), 10, 'random');
-  assert.equal(more.newWords.length, 30);
-  assert.equal(new Set(more.newWords).size, 30);
-  assert.deepEqual(more.newWords.slice(0, 20), plan.newWords);
+  assert.equal(more.newWords.length, 20);
+  assert.equal(new Set(more.newWords).size, 20);
+  assert.deepEqual(more.newWords.slice(0, 10), plan.newWords);
   assert.deepEqual(appendNewWords(plan, BOOK, new Map(), 10, 'random'), more);
 });
 

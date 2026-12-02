@@ -34,9 +34,9 @@ export interface DailySettings {
 }
 
 export const DEFAULT_DAILY_SETTINGS: DailySettings = {
-  newWords: 20,
-  maxReviews: 100,
-  maxTotal: 120,
+  newWords: 10,
+  maxReviews: 30,
+  maxTotal: 40,
   order: 'random',
   dayStartHour: 4,
 };

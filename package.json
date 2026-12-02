@@ -339,20 +339,20 @@
         },
         "codevocab.daily.newWords": {
           "type": "number",
-          "default": 20,
+          "default": 10,
           "minimum": 0,
           "maximum": 200,
           "markdownDescription": "每天的新词数。0 表示只复习。当天修改，第二天生效。"
         },
         "codevocab.daily.maxReviews": {
           "type": "number",
-          "default": 100,
+          "default": 30,
           "minimum": 0,
           "markdownDescription": "每天最多复习多少个词，超出的顺延到第二天。"
         },
         "codevocab.daily.maxTotal": {
           "type": "number",
-          "default": 120,
+          "default": 40,
           "minimum": 1,
           "markdownDescription": "每天新词和复习词的总数上限。复习的词多时，新词会自动减少。"
         },

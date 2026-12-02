@@ -76,7 +76,7 @@
 
 ## 📝 每日任务和听写
 
-**每日任务**默认开启：每天从当前单词本里抽 20 个新词，加上到期要复习的词，后台播放时只在这些词里循环。状态栏上的 `已听写 / 总数` 就是今天的进度，点它可以看到今天的每个词。同一天重启 VS Code 抽到的还是同一批，凌晨 4 点换新的一天。
+**每日任务**默认开启：每天从当前单词本里抽 10 个新词，加上到期要复习的词，后台播放时只在这些词里循环。状态栏上的 `已听写 / 总数` 就是今天的进度，点它可以看到今天的每个词。同一天重启 VS Code 抽到的还是同一批，凌晨 4 点换新的一天。
 
 发音面板上可以在「今日任务」和「整本单词本」之间切换，两种范围各自记住播放进度。不想要每日任务，运行命令 `CodeVocab: 开启 / 关闭每日任务` 即可，插件会回到只播放整本单词本的方式。
 
@@ -246,9 +246,9 @@ hello,你好
 | `codevocab.showPhonetic` | `false` | 在状态栏中显示音标（英式和美式） |
 | `codevocab.daily.enabled` | `true` | 开启每日任务 |
 | `codevocab.daily.wordbook` | 空 | 每日新词从哪本单词本里抽，空表示跟随当前播放的单词本 |
-| `codevocab.daily.newWords` | `20` | 每天的新词数，0 表示只复习 |
-| `codevocab.daily.maxReviews` | `100` | 每天最多复习多少个词，超出的顺延到第二天 |
-| `codevocab.daily.maxTotal` | `120` | 每天新词和复习词的总数上限 |
+| `codevocab.daily.newWords` | `10` | 每天的新词数，0 表示只复习 |
+| `codevocab.daily.maxReviews` | `30` | 每天最多复习多少个词，超出的顺延到第二天 |
+| `codevocab.daily.maxTotal` | `40` | 每天新词和复习词的总数上限 |
 | `codevocab.daily.order` | `random` | 新词的抽取方式：`random` 随机，`sequential` 按顺序 |
 | `codevocab.daily.dayStartHour` | `4` | 每天几点换新的一天（本地时间） |
 | `codevocab.review.targetRetention` | `0.9` | 希望记住的比例（0.8–0.95），越高复习越频繁 |
