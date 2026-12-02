@@ -90,7 +90,7 @@
 
 每组结束后，结果用编译日志的样式显示：写错是 error，用了提示或改过一次是 warning。点「重新编译」可以把错词再练一遍。
 
-**复习安排**：每个词答完后会自动评分（忘记 / 困难 / 良好 / 简单），再用 [FSRS](https://github.com/open-spaced-repetition/ts-fsrs) 算法算出下次复习的日期。到期的词会自动进入之后的今日任务。
+**复习安排**：每个词答完后会自动评分（忘记 / 困难 / 良好 / 简单），再用 [FSRS](https://github.com/open-spaced-repetition/ts-fsrs) 算法算出下次复习的日期。到期的词会自动进入之后的今日任务。每天第一次打开 VS Code 时，如果有到期的词，会弹一个通知提醒，点「开始听写」直接开始；不想要可以点「不再提醒」。
 
 **复习列表**：在学习中心（`Ctrl+Alt+L`）或今日任务列表里打开。可以看到每个听写过的词的记忆程度、下次复习时间、复习次数和遗忘次数，能排序、筛选（已到期 / 易错词 / 单词本）和搜索。勾选几个词就能直接听写，结果和平时一样计入复习安排，没到期的词也可以提前复习。
 
@@ -254,6 +254,7 @@ hello,你好
 | `codevocab.daily.order` | `random` | 新词的抽取方式：`random` 随机，`sequential` 按顺序 |
 | `codevocab.daily.dayStartHour` | `4` | 每天几点换新的一天（本地时间） |
 | `codevocab.review.targetRetention` | `0.9` | 希望记住的比例（0.8–0.95），越高复习越频繁 |
+| `codevocab.review.reminder` | `true` | 每天第一次打开 VS Code 时，如果有到期要复习的词，弹通知提醒（一天一次） |
 | `codevocab.dictation.batchSize` | `10` | 每组听写多少个词 |
 
 每日任务的设置当天修改，第二天生效；也可以运行 `CodeVocab: 重新生成今日任务` 立即生效。

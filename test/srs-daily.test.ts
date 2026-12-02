@@ -20,6 +20,7 @@ import {
   remaining,
   saveDaily,
   seededRandom,
+  shouldRemind,
 } from '../src/srs/daily';
 import { CardRecord, FLAG_EXCLUDED, Memento } from '../src/srs/store';
 import { isChoiceOnlyBook, misreadNote } from '../src/wordbook';
@@ -200,6 +201,16 @@ test('种子随机：同一个种子序列相同，分布大致均匀', () => {
   const buckets = new Array(10).fill(0);
   for (let i = 0; i < 10_000; i++) buckets[Math.floor(r() * 10)]++;
   assert.ok(buckets.every((n) => n > 850 && n < 1150), buckets.join(','));
+});
+
+test('复习提醒：开着提醒、今天有没听写的复习词、今天还没提醒过，才提醒', () => {
+  const base = { enabled: true, planDate: '2026-12-02', lastDate: '2026-12-01', reviewsLeft: 3 };
+  assert.equal(shouldRemind(base), true);
+  assert.equal(shouldRemind({ ...base, lastDate: undefined }), true);
+  assert.equal(shouldRemind({ ...base, enabled: false }), false);
+  assert.equal(shouldRemind({ ...base, lastDate: '2026-12-02' }), false);
+  assert.equal(shouldRemind({ ...base, reviewsLeft: 0 }), false);
+  assert.equal(shouldRemind({ ...base, planDate: undefined }), false);
 });
 
 test('程序员易读错词只出听音选义；答完后显示的误读说明取自 ⚠ 开头的行', () => {

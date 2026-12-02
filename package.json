@@ -385,6 +385,11 @@
           "maximum": 0.95,
           "markdownDescription": "复习时希望记住的比例（FSRS 的目标保持率），0.8–0.95。越高复习越频繁。"
         },
+        "codevocab.review.reminder": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "每天第一次打开 VS Code 时，如果有到期要复习的词，弹一个通知提醒。一天只提醒一次。"
+        },
         "codevocab.dictation.batchSize": {
           "type": "number",
           "default": 10,

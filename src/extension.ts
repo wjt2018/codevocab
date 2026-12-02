@@ -6,6 +6,7 @@ import { getWebviewHtml } from './webview';
 import { builtinProgressKey, fileProgressKey, planProgressMigration } from './progress';
 import { DailyTask, MORE_NEW_WORDS } from './dailyTask';
 import { WordbookLibrary } from './library';
+import { ReviewReminder } from './reminder';
 import { StudyCenter } from './studyCenter';
 import { ReviewLog } from './srs/reviewLog';
 import { exportStudyData, importStudyData } from './backupCommands';
@@ -86,6 +87,7 @@ export async function activate(context: vscode.ExtensionContext) {
     daily,
     player,
     studyCenter,
+    new ReviewReminder(context, daily, startDictation),
     vscode.commands.registerCommand('codevocab.startDictation', startDictation),
     vscode.commands.registerCommand('codevocab.dictateCurrent', () => studyCenter.startCurrent()),
     vscode.commands.registerCommand('codevocab.openStudyCenter', () => studyCenter.open()),

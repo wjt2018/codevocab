@@ -288,3 +288,23 @@ function sample<T>(items: readonly T[], count: number, random: () => number): T[
   }
   return a.slice(0, n);
 }
+
+// ---------------------------------------------------------------------------
+// 复习提醒
+// ---------------------------------------------------------------------------
+
+export interface ReminderInput {
+  /** codevocab.review.reminder */
+  enabled: boolean;
+  /** 今日计划的日期；每日任务未开启或不可用时为 undefined */
+  planDate: string | undefined;
+  /** 上次提醒的日期 */
+  lastDate: string | undefined;
+  /** 今天还没听写的复习词数 */
+  reviewsLeft: number;
+}
+
+/** 要不要提醒：开着提醒、今天有没听写的复习词、今天还没提醒过 */
+export function shouldRemind(input: ReminderInput): boolean {
+  return input.enabled && !!input.planDate && input.reviewsLeft > 0 && input.lastDate !== input.planDate;
+}
