@@ -13,6 +13,7 @@ import { exportStudyData, importStudyData } from './backupCommands';
 import { DAILY_KEY } from './srs/daily';
 import { CARDS_KEY, cardKey } from './srs/store';
 import { STATS_KEY } from './srs/stats';
+import { achievementName } from './srs/achievements';
 import { BUILTIN_BOOKS, DEFAULT_BOOK, Word, customBookId, formatPhonetic, normalizeBuiltinBook } from './wordbook';
 
 /** Webview -> 插件 的消息 */
@@ -92,6 +93,17 @@ export async function activate(context: vscode.ExtensionContext) {
     player,
     studyCenter,
     new ReviewReminder(context, daily, startDictation),
+    daily.onDidUnlock((ids) => {
+      if (studyCenter.isDictating) {
+        return;
+      }
+      const names = ids.map(achievementName).join('、');
+      void vscode.window.showInformationMessage(`🏆 CodeVocab 解锁成就：${names}`, '查看成就').then((choice) => {
+        if (choice) {
+          studyCenter.openAchievements();
+        }
+      });
+    }),
     vscode.commands.registerCommand('codevocab.startDictation', startDictation),
     vscode.commands.registerCommand('codevocab.dictateCurrent', () => studyCenter.startCurrent()),
     vscode.commands.registerCommand('codevocab.openStudyCenter', () => studyCenter.open()),

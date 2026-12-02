@@ -112,7 +112,7 @@ test('ReviewLog：批量追加到各年份文件，列出年份，读出全部�
 });
 
 test('备份 v2 带统计；v1 的备份没有统计也能导入', () => {
-  const stats = { v: 1 as const, days: { '2026-12-01': [5, 4, 1] as [number, number, 0 | 1] }, total: 5, run: 2, records: { run: { n: 4, time: T } } };
+  const stats = { v: 1 as const, days: { '2026-12-01': [5, 4, 1] as [number, number, 0 | 1] }, total: 5, run: 2, records: { run: { n: 4, time: T } }, ach: { 'hello-world': T } };
   const parsed = parseBackup(JSON.stringify(buildBackup(new Map(), [], T, '0.6.0', stats)));
   assert.deepEqual(parsed.stats, stats);
   const v1 = parseBackup(JSON.stringify({ format: BACKUP_FORMAT, v: 1, exportedAt: '', cards: { v: 1, cards: {} }, logs: [] }));

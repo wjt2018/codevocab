@@ -184,6 +184,19 @@ export function getStudyCenterHtml(nonce: string): string {
   #cvLog td { white-space: nowrap; font-variant-numeric: tabular-nums; }
   #cvLog td.ans { font-family: var(--vscode-editor-font-family); white-space: normal; width: 100%; }
 
+  /* 成就 */
+  .achGrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; margin-top: 12px; }
+  .ach {
+    padding: 12px 14px; border: 1px solid var(--vscode-panel-border, rgba(128,128,128,.3)); border-radius: 4px;
+    background: var(--vscode-editorWidget-background, transparent);
+  }
+  .ach .name { font-family: var(--vscode-editor-font-family); font-weight: 600; font-size: 1.05em; }
+  .ach .icon { margin-right: 6px; }
+  .ach .desc { opacity: .8; margin-top: 4px; line-height: 1.5; }
+  .ach .when { opacity: .6; font-size: .9em; margin-top: 6px; }
+  .ach.locked { opacity: .5; border-style: dashed; background: none; }
+  .ach.unlocked { border-color: var(--vscode-charts-yellow, #bf8803); }
+
   /* 结果页 */
   pre.log {
     font-family: var(--vscode-editor-font-family); font-size: var(--vscode-editor-font-size);
@@ -202,6 +215,7 @@ export function getStudyCenterHtml(nonce: string): string {
 <nav class="tabs" id="tabs" hidden>
   <button data-tab="overview">今日任务</button>
   <button data-tab="review" id="tabReview">复习列表</button>
+  <button data-tab="achievements" id="tabAch">成就</button>
 </nav>
 
 <!-- 今日概览 -->
@@ -279,6 +293,12 @@ export function getStudyCenterHtml(nonce: string): string {
     <tbody id="rvBody"></tbody>
   </table>
   <div class="buttons"><button id="rvMore" class="secondary" hidden></button></div>
+</section>
+
+<!-- 成就 -->
+<section id="achievements" hidden>
+  <h1>成就 <span class="muted" id="achSummary"></span></h1>
+  <div class="achGrid" id="achGrid"></div>
 </section>
 
 <!-- 单词遗忘曲线：复习列表上的抽屉 -->
@@ -409,12 +429,13 @@ export function getStudyCenterHtml(nonce: string): string {
 
   // ---- 画面 ----
   function showScreen(name) {
-    for (const id of ['overview', 'review', 'dictation', 'result']) $(id).hidden = id !== name;
+    for (const id of ['overview', 'review', 'achievements', 'dictation', 'result']) $(id).hidden = id !== name;
     document.body.classList.toggle('wide', name === 'review');
-    const tabbed = name === 'overview' || name === 'review';
+    const tabbed = name === 'overview' || name === 'review' || name === 'achievements';
     $('tabs').hidden = !tabbed;
     for (const b of document.querySelectorAll('[data-tab]')) b.classList.toggle('on', b.dataset.tab === name);
     if (S) $('tabReview').textContent = '复习列表' + (S.overview.cardCount ? '（' + S.overview.cardCount + '）' : '');
+    if (S && S.stats) $('tabAch').textContent = '成就（' + Object.keys(S.stats.ach).filter((id) => S.achievements.some((a) => a.id === id)).length + '/' + S.achievements.length + '）';
   }
 
   function render() {
@@ -422,6 +443,7 @@ export function getStudyCenterHtml(nonce: string): string {
     showScreen(S.screen);
     if (S.screen === 'overview') renderOverview();
     else if (S.screen === 'review' && S.review) renderReview();
+    else if (S.screen === 'achievements' && S.stats) renderAchievements();
     else if (S.screen === 'dictation' && S.question) renderQuestion();
     else if (S.screen === 'result' && S.result) renderResult();
     $('curve').hidden = !(S.screen === 'review' && S.curve);
@@ -726,6 +748,40 @@ export function getStudyCenterHtml(nonce: string): string {
     const more = v.matched - v.rows.length;
     $('rvMore').hidden = more <= 0;
     $('rvMore').textContent = '显示更多（还有 ' + more + ' 个）';
+  }
+
+  // ---- 成就 ----
+  function renderAchievements() {
+    const ach = S.stats.ach;
+    const list = S.achievements;
+    const got = list.filter((a) => a.id in ach).length;
+    $('achSummary').textContent = '已解锁 ' + got + ' / ' + list.length;
+    const grid = $('achGrid');
+    grid.textContent = '';
+    // 解锁的在前（按解锁时间），没解锁的按清单顺序
+    const sorted = [...list.filter((a) => a.id in ach).sort((a, b) => ach[a.id] - ach[b.id]), ...list.filter((a) => !(a.id in ach))];
+    for (const a of sorted) {
+      const on = a.id in ach;
+      const card = document.createElement('div');
+      card.className = 'ach ' + (on ? 'unlocked' : 'locked');
+      const name = document.createElement('div');
+      name.className = 'name';
+      const icon = document.createElement('span');
+      icon.className = 'icon';
+      icon.textContent = on ? '🏆' : '🔒';
+      name.append(icon, a.name);
+      const desc = document.createElement('div');
+      desc.className = 'desc';
+      desc.textContent = a.desc;
+      card.append(name, desc);
+      if (on) {
+        const when = document.createElement('div');
+        when.className = 'when';
+        when.textContent = '解锁于 ' + fullTime(ach[a.id]);
+        card.appendChild(when);
+      }
+      grid.appendChild(card);
+    }
   }
 
   // ---- 单词遗忘曲线 ----
@@ -1052,6 +1108,10 @@ export function getStudyCenterHtml(nonce: string): string {
       if (k === 'run' && rec.run) add('rec', '\\n★ New record: ' + rec.run.n + ' passed in a row');
       if (k === 'fastest' && rec.fastest) add('rec', "\\n★ New record: fastest answer '" + rec.fastest.word + "' in " + (rec.fastest.ms / 1000).toFixed(1) + 's');
     }
+    for (const id of r.unlocked || []) {
+      const a = S.achievements.find((x) => x.id === id);
+      if (a) add('rec', '\\n🏆 Achievement unlocked: ' + a.name + ' — ' + a.desc);
+    }
     if (st && st.checkedToday && !r.practice) add('dim', '\\nstreak: ' + st.streak + ' day' + (st.streak === 1 ? '' : 's'));
     $('practiceNote').hidden = !r.practice;
     $('rebuild').hidden = !r.failed;
@@ -1106,7 +1166,7 @@ export function getStudyCenterHtml(nonce: string): string {
   for (const b of document.querySelectorAll('[data-tab]')) {
     b.addEventListener('click', () => {
       if (S && S.screen === b.dataset.tab) return;
-      post({ type: b.dataset.tab === 'review' ? 'openReview' : 'overview' });
+      post({ type: b.dataset.tab === 'review' ? 'openReview' : b.dataset.tab === 'achievements' ? 'openAchievements' : 'overview' });
     });
   }
   $('ovEnable').addEventListener('click', () => post({ type: 'enableDaily' }));

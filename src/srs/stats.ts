@@ -31,6 +31,8 @@ export interface StatsV1 {
   /** 当前连对了多少个 */
   run: number;
   records: Records;
+  /** 已解锁的成就：id -> 解锁时间。0.6.0 早期的数据可能没有这一项 */
+  ach: Record<string, number>;
 }
 
 export type RecordKind = keyof Records;
@@ -48,7 +50,7 @@ const GOOD = 3 as Grade;
 const AGAIN = 1 as Grade;
 
 export function emptyStats(): StatsV1 {
-  return { v: 1, days: {}, total: 0, run: 0, records: {} };
+  return { v: 1, days: {}, total: 0, run: 0, records: {}, ach: {} };
 }
 
 // ---------------------------------------------------------------------------
@@ -84,6 +86,13 @@ export function parseStats(value: unknown): StatsV1 | undefined {
   if (r.fastest && typeof r.fastest.word === 'string' && isNum(r.fastest.ms) && isNum(r.fastest.time)) {
     result.records.fastest = { word: r.fastest.word, ms: r.fastest.ms, time: r.fastest.time };
   }
+  if (s.ach && typeof s.ach === 'object') {
+    for (const [id, time] of Object.entries(s.ach)) {
+      if (isNum(time)) {
+        result.ach[id] = time;
+      }
+    }
+  }
   return result;
 }
 
@@ -108,7 +117,7 @@ export interface Updated {
 }
 
 function clone(s: StatsV1): StatsV1 {
-  return { ...s, days: { ...s.days }, records: { ...s.records } };
+  return { ...s, days: { ...s.days }, records: { ...s.records }, ach: { ...s.ach } };
 }
 
 /** 记一次计入复习安排的作答（组末重考和练习不记） */
@@ -303,6 +312,10 @@ export function mergeStats(a: StatsV1, b: StatsV1): StatsV1 {
   }
   if (rb.fastest && (!ra.fastest || rb.fastest.ms < ra.fastest.ms)) {
     s.records.fastest = rb.fastest;
+  }
+  // 成就：两边解锁过的都算，解锁时间取较早的
+  for (const [id, time] of Object.entries(b.ach)) {
+    s.ach[id] = id in s.ach ? Math.min(s.ach[id], time) : time;
   }
   return s;
 }
