@@ -87,6 +87,7 @@ export async function activate(context: vscode.ExtensionContext) {
     vscode.commands.registerCommand('codevocab.startDictation', startDictation),
     vscode.commands.registerCommand('codevocab.dictateCurrent', () => studyCenter.startCurrent()),
     vscode.commands.registerCommand('codevocab.openStudyCenter', () => studyCenter.open()),
+    vscode.commands.registerCommand('codevocab.openReviewList', () => studyCenter.openReview()),
     vscode.window.registerWebviewViewProvider(VIEW_ID, player.view, {
       // 面板被收起时保留网页，否则一收起就停止发音
       webviewOptions: { retainContextWhenHidden: true },
@@ -803,6 +804,15 @@ class Player implements vscode.Disposable {
     };
     const items: Item[] = [
       { label: '$(edit) 开始听写', description: 'Ctrl+Alt+D', action: () => vscode.commands.executeCommand('codevocab.startDictation') },
+      ...(this.daily.cards.size
+        ? [
+            {
+              label: '$(list-ordered) 复习列表',
+              description: `学过 ${this.daily.cards.size} 个词，按记忆程度排序，可勾选后听写`,
+              action: () => vscode.commands.executeCommand('codevocab.openReviewList'),
+            },
+          ]
+        : []),
       this.source === 'daily'
         ? { label: '$(book) 改为播放整本单词本', action: () => this.setPlayMode('book') }
         : { label: '$(play) 只播放今日任务', action: () => this.setPlayMode('daily') },

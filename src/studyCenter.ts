@@ -8,8 +8,9 @@ import { DailyTask, MORE_NEW_WORDS } from './dailyTask';
 import { getStudyCenterHtml } from './studyCenterHtml';
 import { maskAnswer } from './srs/grading';
 import { ReviewLog, QuestionKind } from './srs/reviewLog';
+import { DEFAULT_REVIEW_QUERY, ReviewQuery, countByBook, parseReviewQuery, queryReviewRows } from './srs/reviewList';
 import { DictationItem, DictationSession, SessionSummary, SubmitResult } from './srs/session';
-import { Word, isDictationBook } from './wordbook';
+import { Word, bookDisplayName, isDictationBook } from './wordbook';
 
 /** 学习中心需要播放器提供的能力 */
 export interface PlayerHooks {
@@ -39,9 +40,22 @@ type FromPage =
   /** 网页发现系统里没有英文语音，改成看中文写英文 */
   | { type: 'noVoice' }
   /** 用户手动切换题型 */
-  | { type: 'setKind'; kind: 'listen' | 'read' };
+  | { type: 'setKind'; kind: 'listen' | 'read' }
+  /** 结果页「返回」：回到开始听写前所在的画面 */
+  | { type: 'back' }
+  | { type: 'openReview' }
+  | { type: 'reviewQuery'; query: unknown }
+  | { type: 'reviewMore' }
+  /** 勾选或取消勾选几个词 */
+  | { type: 'reviewSelect'; keys: string[]; on: boolean }
+  /** 勾选或取消勾选当前筛选出来的全部词 */
+  | { type: 'reviewSelectAll'; on: boolean }
+  | { type: 'reviewDictate' };
 
-type Screen = 'overview' | 'dictation' | 'result';
+type Screen = 'overview' | 'review' | 'dictation' | 'result';
+
+/** 复习列表一次显示多少行，「显示更多」每次再加这么多 */
+const REVIEW_PAGE = 200;
 
 const BATCH_DEFAULT = 10;
 
@@ -57,6 +71,11 @@ export class StudyCenter implements vscode.Disposable {
   private hintText = '';
   /** 上一组的结果和答错的词（「重新编译」用） */
   private result: { summary: SessionSummary; failed: DictationItem[]; practice: boolean } | undefined;
+  /** 听写结束后「返回」回到哪个画面 */
+  private returnTo: 'overview' | 'review' = 'overview';
+  private reviewQuery: ReviewQuery = DEFAULT_REVIEW_QUERY;
+  private reviewLimit = REVIEW_PAGE;
+  private readonly selected = new Set<string>();
   private readonly disposables: vscode.Disposable[] = [];
 
   constructor(
@@ -66,7 +85,7 @@ export class StudyCenter implements vscode.Disposable {
     private readonly player: PlayerHooks,
   ) {
     // 今日任务变了（比如别的窗口听写了），概览上的数字跟着变
-    this.disposables.push(daily.onDidChange(() => this.screen === 'overview' && this.postState()));
+    this.disposables.push(daily.onDidChange(() => (this.screen === 'overview' || this.screen === 'review') && this.postState()));
   }
 
   dispose() {
@@ -80,7 +99,7 @@ export class StudyCenter implements vscode.Disposable {
   /** 打开学习中心；正在听写时切回听写 */
   open() {
     if (!this.session && this.screen === 'dictation') {
-      this.screen = 'overview';
+      this.screen = this.returnTo;
     }
     this.show();
   }
@@ -100,7 +119,7 @@ export class StudyCenter implements vscode.Disposable {
       void vscode.window.showInformationMessage('CodeVocab：今日任务都听写完了。可以在学习中心里再来几个新词。');
       return;
     }
-    this.start(items, false);
+    this.start(items, false, 'overview');
   }
 
   /** 只听写状态栏上的这个词 */
@@ -114,13 +133,43 @@ export class StudyCenter implements vscode.Disposable {
       void vscode.window.showWarningMessage('CodeVocab：「程序员易读错词」只能播放，不能听写。');
       return;
     }
-    this.start([this.daily.itemFor(current.word, current.book)], false);
+    this.start([this.daily.itemFor(current.word, current.book)], false, this.screen === 'review' ? 'review' : 'overview');
   }
 
   // ---- 听写流程 ----
 
-  private start(items: DictationItem[], practice: boolean) {
+  /** 打开复习列表 */
+  openReview() {
     this.endSession();
+    this.screen = 'review';
+    this.show();
+  }
+
+  /** 听写复习列表里勾选的词，按列表当前的排序出题 */
+  private dictateSelected() {
+    const order = queryReviewRows(this.daily.reviewRows(), this.reviewQuery)
+      .map((row) => row.key)
+      .filter((key) => this.selected.has(key));
+    // 勾选后又改了筛选条件，有些勾选的词不在当前列表里：排在后面
+    const inOrder = new Set(order);
+    const keys = [...order, ...[...this.selected].filter((key) => !inOrder.has(key))];
+    const items = this.daily.itemsForKeys(keys);
+    if (!items.length) {
+      void vscode.window.showWarningMessage('CodeVocab：选中的词在单词本里都找不到了（可能是自定义单词本文件被移动或删除）。');
+      return;
+    }
+    if (items.length < keys.length) {
+      void vscode.window.showWarningMessage(
+        `CodeVocab：有 ${keys.length - items.length} 个词在单词本里找不到了（可能是自定义单词本文件被移动或删除），已跳过。`,
+      );
+    }
+    this.selected.clear();
+    this.start(items, false, 'review');
+  }
+
+  private start(items: DictationItem[], practice: boolean, returnTo = this.returnTo) {
+    this.endSession();
+    this.returnTo = returnTo;
     this.player.suspend();
     this.session = new DictationSession(items, { practice });
     this.kind = this.player.muted() ? 'read' : 'listen';
@@ -242,8 +291,8 @@ export class StudyCenter implements vscode.Disposable {
         break;
       case 'exit':
         if (session) {
-          // 这一组答过题就显示结果，一题没答就回概览（不显示上一组的结果）
-          this.screen = this.endSession() ? 'result' : 'overview';
+          // 这一组答过题就显示结果，一题没答就回到开始前的画面（不显示上一组的结果）
+          this.screen = this.endSession() ? 'result' : this.returnTo;
           this.postState();
         }
         break;
@@ -256,6 +305,44 @@ export class StudyCenter implements vscode.Disposable {
         this.endSession();
         this.screen = 'overview';
         this.postState();
+        break;
+      case 'back':
+        this.endSession();
+        this.screen = this.returnTo;
+        this.postState();
+        break;
+      case 'openReview':
+        this.openReview();
+        break;
+      case 'reviewQuery':
+        this.reviewQuery = parseReviewQuery(m.query);
+        this.reviewLimit = REVIEW_PAGE;
+        this.postState();
+        break;
+      case 'reviewMore':
+        this.reviewLimit += REVIEW_PAGE;
+        this.postState();
+        break;
+      case 'reviewSelect':
+        for (const key of Array.isArray(m.keys) ? m.keys.filter((k) => typeof k === 'string') : []) {
+          if (m.on) {
+            this.selected.add(key);
+          } else {
+            this.selected.delete(key);
+          }
+        }
+        this.postState();
+        break;
+      case 'reviewSelectAll':
+        if (m.on) {
+          queryReviewRows(this.daily.reviewRows(), this.reviewQuery).forEach((row) => this.selected.add(row.key));
+        } else {
+          this.selected.clear();
+        }
+        this.postState();
+        break;
+      case 'reviewDictate':
+        this.dictateSelected();
         break;
       case 'moreNewWords':
         void this.daily.moreNewWords(MORE_NEW_WORDS).then((added) => {
@@ -298,7 +385,10 @@ export class StudyCenter implements vscode.Disposable {
         remaining: counts.newTotal + counts.reviewTotal - counts.newDone - counts.reviewDone,
         batchSize: this.batchSize(),
         current: this.player.currentWord()?.word.word ?? null,
+        cardCount: this.daily.cards.size,
       },
+      review: this.screen === 'review' ? this.reviewState() : null,
+      returnTo: this.returnTo,
       question:
         session && item
           ? {
@@ -330,6 +420,31 @@ export class StudyCenter implements vscode.Disposable {
         rate: cfg.get<number>('rate', 0.9),
       },
     });
+  }
+
+  /** 复习列表画面的数据：筛选后的前 reviewLimit 行，以及筛选用的统计 */
+  private reviewState() {
+    const now = Date.now();
+    const all = this.daily.reviewRows(now);
+    // 已经没有卡片的词（比如别的窗口导入覆盖了）不再算作勾选
+    const existing = new Set(all.map((row) => row.key));
+    [...this.selected].filter((key) => !existing.has(key)).forEach((key) => this.selected.delete(key));
+    const rows = queryReviewRows(all, this.reviewQuery);
+    return {
+      now,
+      query: this.reviewQuery,
+      total: all.length,
+      dueCount: all.filter((row) => row.isDue).length,
+      matched: rows.length,
+      selectedCount: this.selected.size,
+      selectedMatched: rows.filter((row) => this.selected.has(row.key)).length,
+      books: countByBook(all).map((b) => ({ ...b, name: bookDisplayName(b.book) })),
+      rows: rows.slice(0, this.reviewLimit).map((row) => ({
+        ...row,
+        bookName: bookDisplayName(row.book),
+        selected: this.selected.has(row.key),
+      })),
+    };
   }
 
   private batchSize(): number {

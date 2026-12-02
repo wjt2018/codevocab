@@ -19,9 +19,10 @@ import {
   saveDaily,
 } from './srs/daily';
 import { Grade, Scheduler } from './srs/scheduler';
+import { ReviewRow, buildReviewRows } from './srs/reviewList';
 import { DictationItem } from './srs/session';
 import { CardStore, cardKey } from './srs/store';
-import { BUILTIN_BOOKS, Word, formatPhonetic, isDictationBook } from './wordbook';
+import { BUILTIN_BOOKS, Word, bookDisplayName, formatPhonetic, isDictationBook } from './wordbook';
 
 /** “再来 N 个新词”每次追加的数量 */
 export const MORE_NEW_WORDS = 10;
@@ -158,6 +159,40 @@ export class DailyTask implements vscode.Disposable {
   /** 一个词条做成听写题。fallbackBook：这个词还没有卡片时，记到哪本词库名下 */
   itemFor(word: Word, fallbackBook: string): DictationItem {
     return toDictationItem(word, this.cards.get(cardKey(word.word))?.book ?? fallbackBook);
+  }
+
+  // ---- 复习列表 ----
+
+  /** 所有听写过的词，做成复习列表的行 */
+  reviewRows(now = Date.now()): ReviewRow[] {
+    const dueBefore = dayEnd(now, this.settings().dayStartHour);
+    return buildReviewRows(
+      this.cards.entries(),
+      dueBefore,
+      (c) => this.scheduler.retrievability(c, now),
+      (key, card) => {
+        const w = this.lookupWord(key, card.book);
+        return w && { word: w.word, meaning: w.meaning };
+      },
+    );
+  }
+
+  /** 按卡片 key 查词条：先查来源词库，再查任务单词本和当前单词本 */
+  lookupWord(key: string, book = this.cards.get(key)?.book): Word | undefined {
+    return this.library.lookup(key, [...(book ? [book] : []), this.taskBook(), this.currentBook()]);
+  }
+
+  /** 复习列表里选中的词做成听写题；查不到词条的跳过 */
+  itemsForKeys(keys: readonly string[]): DictationItem[] {
+    const items: DictationItem[] = [];
+    for (const key of keys) {
+      const book = this.cards.get(key)?.book;
+      const w = this.lookupWord(key, book);
+      if (w && book) {
+        items.push(toDictationItem(w, book));
+      }
+    }
+    return items;
   }
 
   /** 记一次听写结果：更新复习卡片；如果是今日任务里的词，标记为已听写 */
@@ -369,7 +404,7 @@ export class DailyTask implements vscode.Disposable {
   }
 
   private bookName(id: string): string {
-    return BUILTIN_BOOKS[id] ?? id.replace(/^custom:/, '');
+    return bookDisplayName(id);
   }
 }
 

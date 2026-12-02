@@ -1,5 +1,5 @@
 /**
- * 学习中心的网页：今日概览、听写、编译风格的结果页。
+ * 学习中心的网页：今日概览、复习列表、听写、编译风格的结果页。
  * 所有状态都在插件端，网页只负责显示、朗读、计时和收集输入。插件发来 state 消息，网页按它重画。
  * 用浏览器自带的 speechSynthesis 朗读；网页每次重建后都要用户先点一下才能出声。
  */
@@ -13,6 +13,7 @@ export function getStudyCenterHtml(nonce: string): string {
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <style>
   body { font-family: var(--vscode-font-family); color: var(--vscode-foreground); padding: 24px 32px; max-width: 760px; margin: 0 auto; }
+  body.wide { max-width: 1040px; }
   h1 { font-size: 1.4em; font-weight: 600; margin: 0 0 16px; }
   .muted { opacity: .7; }
   .warn { color: var(--vscode-errorForeground); }
@@ -59,6 +60,34 @@ export function getStudyCenterHtml(nonce: string): string {
   .diff .missing { background: var(--vscode-diffEditor-insertedTextBackground, rgba(63,185,80,.3)); text-decoration: underline; }
   #gate { margin-top: 24px; }
 
+  /* 复习列表 */
+  #rvSummary { font-weight: normal; font-size: .75em; }
+  .header { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; flex-wrap: wrap; }
+  .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 12px 0; }
+  .seg { display: inline-flex; gap: 2px; }
+  .seg button.on { background: var(--vscode-button-background); color: var(--vscode-button-foreground); }
+  select, #rvSearch {
+    padding: 5px 8px; font-size: 1em; font-family: inherit;
+    background: var(--vscode-input-background); color: var(--vscode-input-foreground);
+    border: 1px solid var(--vscode-input-border, var(--vscode-panel-border, rgba(128,128,128,.4)));
+  }
+  select { background: var(--vscode-dropdown-background); color: var(--vscode-dropdown-foreground); }
+  #rvSearch { min-width: 180px; flex: 1; max-width: 280px; }
+  table.rv { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  .rv th, .rv td { text-align: left; padding: 5px 8px; border-bottom: 1px solid var(--vscode-panel-border, rgba(128,128,128,.2)); white-space: nowrap; }
+  .rv th { font-weight: 600; position: sticky; top: 0; background: var(--vscode-editor-background); }
+  .rv th[data-sort] { cursor: pointer; user-select: none; }
+  .rv th[data-sort]:hover { color: var(--vscode-textLink-foreground); }
+  .rv td.num, .rv th.num { text-align: right; }
+  .rv td.meaning { white-space: normal; opacity: .8; max-width: 320px; }
+  .rv td.word { font-family: var(--vscode-editor-font-family); }
+  .rv tbody tr { cursor: pointer; }
+  .rv tbody tr:hover { background: var(--vscode-list-hoverBackground); }
+  .rv tbody tr.sel { background: var(--vscode-list-inactiveSelectionBackground); }
+  .rv .chk { width: 1%; }
+  .rv .warnc { color: var(--vscode-testing-iconQueued, #d29922); }
+  .rv .bad { color: var(--vscode-testing-iconFailed, #f85149); }
+
   /* 结果页 */
   pre.log {
     font-family: var(--vscode-editor-font-family); font-size: var(--vscode-editor-font-size);
@@ -87,8 +116,46 @@ export function getStudyCenterHtml(nonce: string): string {
     <button id="ovMore" class="secondary" hidden>再来 10 个新词</button>
     <button id="ovCurrent" class="secondary">听写当前单词</button>
     <button id="ovLast" class="secondary" hidden>查看上一组结果</button>
+    <button id="ovReviewList" class="secondary" hidden>复习列表</button>
   </div>
   <p class="muted" style="margin-top:24px">听写时：<kbd>Enter</kbd> 提交 / 继续 · <kbd>Ctrl</kbd>+<kbd>Space</kbd> 重播 · <kbd>Ctrl</kbd>+<kbd>H</kbd> 提示 · <kbd>Esc</kbd> 退出</p>
+</section>
+
+<!-- 复习列表 -->
+<section id="review" hidden>
+  <div class="header">
+    <h1>复习列表 <span class="muted" id="rvSummary"></span></h1>
+    <button id="rvBack" class="secondary">返回概览</button>
+  </div>
+  <div class="toolbar">
+    <span class="seg">
+      <button class="secondary" data-filter="all">全部</button>
+      <button class="secondary" data-filter="due" id="rvDueBtn">已到期</button>
+      <button class="secondary" data-filter="lapsed" title="错过 2 次及以上">易错词</button>
+    </span>
+    <select id="rvBook"></select>
+    <input id="rvSearch" type="search" placeholder="搜索单词或释义" spellcheck="false">
+  </div>
+  <div class="toolbar">
+    <button id="rvDictate" disabled>听写所选</button>
+    <button id="rvClear" class="secondary" hidden>取消勾选</button>
+    <span class="muted" id="rvNote"></span>
+  </div>
+  <p class="muted" id="rvEmpty" hidden></p>
+  <table class="rv" id="rvTable">
+    <thead><tr>
+      <th class="chk"><input type="checkbox" id="rvAll" title="全选当前筛选出的词"></th>
+      <th data-sort="word" data-label="单词">单词</th>
+      <th>释义</th>
+      <th data-sort="r" data-label="记忆" class="num" title="现在还记得的概率（FSRS 估计）">记忆</th>
+      <th data-sort="due" data-label="下次复习">下次复习</th>
+      <th data-sort="reps" data-label="复习" class="num">复习</th>
+      <th data-sort="lapses" data-label="错误" class="num">错误</th>
+      <th>词库</th>
+    </tr></thead>
+    <tbody id="rvBody"></tbody>
+  </table>
+  <div class="buttons"><button id="rvMore" class="secondary" hidden></button></div>
 </section>
 
 <!-- 听写 -->
@@ -202,13 +269,15 @@ export function getStudyCenterHtml(nonce: string): string {
 
   // ---- 画面 ----
   function showScreen(name) {
-    for (const id of ['overview', 'dictation', 'result']) $(id).hidden = id !== name;
+    for (const id of ['overview', 'review', 'dictation', 'result']) $(id).hidden = id !== name;
+    document.body.classList.toggle('wide', name === 'review');
   }
 
   function render() {
     if (!S) return;
     showScreen(S.screen);
     if (S.screen === 'overview') renderOverview();
+    else if (S.screen === 'review' && S.review) renderReview();
     else if (S.screen === 'dictation' && S.question) renderQuestion();
     else if (S.screen === 'result' && S.result) renderResult();
   }
@@ -232,6 +301,103 @@ export function getStudyCenterHtml(nonce: string): string {
     $('ovCurrent').hidden = !o.current;
     $('ovCurrent').textContent = '听写当前单词：' + (o.current || '');
     $('ovLast').hidden = !S.result;
+    $('ovReviewList').hidden = !o.cardCount;
+    $('ovReviewList').textContent = '复习列表（' + o.cardCount + ' 个词）';
+  }
+
+  // ---- 复习列表 ----
+  const DAY = 86400000;
+  function formatDue(row, now) {
+    const d = new Date(row.due);
+    const pad = (n) => String(n).padStart(2, '0');
+    const date = d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+    if (row.excluded) return { text: '不再复习', cls: 'muted', title: '' };
+    if (row.isDue) {
+      const late = Math.floor((now - row.due) / DAY);
+      return { text: late >= 1 ? '逾期 ' + late + ' 天' : '今天', cls: late >= 1 ? 'bad' : 'warnc', title: date };
+    }
+    const days = Math.ceil((row.due - now) / DAY);
+    return { text: days <= 1 ? '明天' : days <= 30 ? days + ' 天后' : date, cls: '', title: date };
+  }
+  function formatR(r) {
+    if (r === null) return { text: '—', cls: 'muted' };
+    return { text: Math.round(r * 100) + '%', cls: r < 0.7 ? 'bad' : r < 0.85 ? 'warnc' : '' };
+  }
+  function cell(tr, text, cls, title) {
+    const td = document.createElement('td');
+    td.textContent = text;
+    if (cls) td.className = cls;
+    if (title) td.title = title;
+    tr.appendChild(td);
+  }
+
+  function renderReview() {
+    const v = S.review;
+    const q = v.query;
+    $('rvSummary').textContent = '共 ' + v.total + ' 个词 · ' + v.dueCount + ' 个已到期';
+    for (const b of document.querySelectorAll('[data-filter]')) b.classList.toggle('on', b.dataset.filter === q.filter);
+    $('rvDueBtn').textContent = '已到期（' + v.dueCount + '）';
+
+    const sel = $('rvBook');
+    sel.textContent = '';
+    const opt = (value, text) => { const o = document.createElement('option'); o.value = value; o.textContent = text; sel.appendChild(o); };
+    opt('', '全部词库');
+    for (const b of v.books) opt(b.book, b.name + '（' + b.count + '）');
+    // 筛选的词库已经没有词了，也保留在下拉框里，否则看不出当前在筛选什么
+    if (q.book && !v.books.some((b) => b.book === q.book)) opt(q.book, q.book + '（0）');
+    sel.value = q.book;
+    if (document.activeElement !== $('rvSearch')) $('rvSearch').value = q.search;
+
+    $('rvDictate').disabled = !v.selectedCount;
+    $('rvDictate').textContent = '听写所选（' + v.selectedCount + '）';
+    $('rvClear').hidden = !v.selectedCount;
+    const notes = [];
+    if (v.matched !== v.total) notes.push('筛选出 ' + v.matched + ' 个');
+    const hiddenSelected = v.selectedCount - v.selectedMatched;
+    if (hiddenSelected > 0) notes.push('另有 ' + hiddenSelected + ' 个勾选的词不在当前筛选里');
+    $('rvNote').textContent = notes.join(' · ');
+    $('rvAll').checked = v.matched > 0 && v.selectedMatched === v.matched;
+    $('rvAll').indeterminate = v.selectedMatched > 0 && v.selectedMatched < v.matched;
+
+    for (const th of document.querySelectorAll('.rv th[data-sort]')) {
+      th.textContent = th.dataset.label + (th.dataset.sort === q.sort ? (q.desc ? ' ▼' : ' ▲') : '');
+    }
+
+    $('rvEmpty').hidden = v.matched > 0;
+    $('rvEmpty').textContent = v.total ? '没有符合条件的词。' : '还没有听写过的词。听写过的词会出现在这里，记得最不牢的排在最上面。';
+    $('rvTable').hidden = !v.matched;
+
+    const body = $('rvBody');
+    body.textContent = '';
+    for (const row of v.rows) {
+      const tr = document.createElement('tr');
+      tr.dataset.key = row.key;
+      if (row.selected) tr.className = 'sel';
+      const td = document.createElement('td');
+      td.className = 'chk';
+      const box = document.createElement('input');
+      box.type = 'checkbox';
+      box.checked = row.selected;
+      td.appendChild(box);
+      tr.appendChild(td);
+      cell(tr, row.word, 'word');
+      cell(tr, row.meaning, 'meaning');
+      const r = formatR(row.r);
+      cell(tr, r.text, 'num ' + r.cls);
+      const due = formatDue(row, v.now);
+      cell(tr, due.text, due.cls, due.title);
+      cell(tr, String(row.reps), 'num');
+      cell(tr, String(row.lapses), 'num' + (row.lapses >= 2 ? ' bad' : ''));
+      cell(tr, row.bookName, 'muted');
+      body.appendChild(tr);
+    }
+    const more = v.matched - v.rows.length;
+    $('rvMore').hidden = more <= 0;
+    $('rvMore').textContent = '显示更多（还有 ' + more + ' 个）';
+  }
+
+  function sendQuery(patch) {
+    post({ type: 'reviewQuery', query: Object.assign({}, S.review.query, patch) });
   }
 
   function renderQuestion() {
@@ -268,6 +434,7 @@ export function getStudyCenterHtml(nonce: string): string {
     $('pos').textContent = q.pos;
     $('meaning').textContent = q.meaning;
     $('audioButtons').hidden = !listen;
+    $('answer').placeholder = listen ? '写出听到的单词，按 Enter 提交' : '写出这个意思对应的英文单词，按 Enter 提交';
     $('hint').textContent = q.hint || '';
     $('answer').disabled = q.answered;
     $('hintBtn').disabled = q.answered;
@@ -381,7 +548,8 @@ export function getStudyCenterHtml(nonce: string): string {
     $('rebuild').hidden = !r.failed;
     $('rebuild').textContent = '重新编译（练 ' + r.failed + ' 个错词）';
     const remaining = S.overview.remaining;
-    $('continue').hidden = !remaining || !!S.overview.reason;
+    $('continue').hidden = !remaining || !!S.overview.reason || S.returnTo === 'review';
+    $('back').textContent = S.returnTo === 'review' ? '返回复习列表' : '返回概览';
     $('continue').textContent = '继续听写（还有 ' + remaining + ' 个）';
   }
 
@@ -421,7 +589,36 @@ export function getStudyCenterHtml(nonce: string): string {
   $('ovLast').addEventListener('click', () => { S.screen = 'result'; render(); });
   $('rebuild').addEventListener('click', () => { unlock(); post({ type: 'rebuild' }); });
   $('continue').addEventListener('click', () => { unlock(); post({ type: 'startDaily' }); });
-  $('back').addEventListener('click', () => post({ type: 'overview' }));
+  $('back').addEventListener('click', () => post({ type: 'back' }));
+  $('ovReviewList').addEventListener('click', () => post({ type: 'openReview' }));
+  $('rvBack').addEventListener('click', () => post({ type: 'overview' }));
+  $('rvDictate').addEventListener('click', () => { unlock(); post({ type: 'reviewDictate' }); });
+  $('rvClear').addEventListener('click', () => post({ type: 'reviewSelectAll', on: false }));
+  $('rvMore').addEventListener('click', () => post({ type: 'reviewMore' }));
+  $('rvAll').addEventListener('change', (e) => post({ type: 'reviewSelectAll', on: e.target.checked }));
+  $('rvBook').addEventListener('change', (e) => sendQuery({ book: e.target.value }));
+  for (const b of document.querySelectorAll('[data-filter]')) {
+    b.addEventListener('click', () => sendQuery({ filter: b.dataset.filter }));
+  }
+  for (const th of document.querySelectorAll('.rv th[data-sort]')) {
+    th.addEventListener('click', () => {
+      const q = S.review.query;
+      const sort = th.dataset.sort;
+      sendQuery({ sort, desc: q.sort === sort ? !q.desc : false });
+    });
+  }
+  let searchTimer = null;
+  $('rvSearch').addEventListener('input', (e) => {
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(() => sendQuery({ search: e.target.value }), 200);
+  });
+  // 点整行（包括复选框本身）切换勾选
+  $('rvBody').addEventListener('click', (e) => {
+    const tr = e.target.closest('tr');
+    if (!tr) return;
+    const row = S.review.rows.find((x) => x.key === tr.dataset.key);
+    if (row) post({ type: 'reviewSelect', keys: [row.key], on: !row.selected });
+  });
 
   document.addEventListener('keydown', (e) => {
     if (!S) return;

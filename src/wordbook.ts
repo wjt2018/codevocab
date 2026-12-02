@@ -61,6 +61,11 @@ export function isCustomBookId(id: string): boolean {
   return id.startsWith(CUSTOM_PREFIX);
 }
 
+/** 单词本的显示名：内置的用中文名，自定义的用文件名 */
+export function bookDisplayName(id: string): string {
+  return BUILTIN_BOOKS[id] ?? (isCustomBookId(id) ? id.slice(CUSTOM_PREFIX.length) : id);
+}
+
 /** 内置单词本 id 不认识时回退到默认单词本 */
 export function normalizeBuiltinBook(id: string): string {
   return id in BUILTIN_BOOKS ? id : DEFAULT_BOOK;

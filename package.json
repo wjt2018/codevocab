@@ -118,6 +118,12 @@
         "icon": "$(mortar-board)"
       },
       {
+        "command": "codevocab.openReviewList",
+        "title": "复习列表",
+        "category": "CodeVocab",
+        "icon": "$(list-ordered)"
+      },
+      {
         "command": "codevocab.toggleDaily",
         "title": "开启 / 关闭每日任务",
         "category": "CodeVocab"
