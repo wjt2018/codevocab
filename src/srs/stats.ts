@@ -39,6 +39,8 @@ export type RecordKind = keyof Records;
 export const ACCURACY_MIN = 5;
 /** 最快写对纪录要求单词至少这么多个字母 */
 export const FASTEST_MIN_LETTERS = 4;
+/** 每周（周一到周日）可以漏几天不断签：一周只有 5 个工作日 */
+export const MISSES_PER_WEEK = 2;
 /** 每天的记录保留多少天：热力图要一年，连续打卡再多留一些 */
 export const KEEP_DAYS = 800;
 
@@ -192,7 +194,7 @@ export function prune(stats: StatsV1, today: string): StatsV1 {
 
 /**
  * 连续打卡天数：从今天往前数打过卡的天数。今天还没打卡不算断（今天还没结束）。
- * 每周（周一到周日）可以漏 1 天不断签，漏的那天不计入天数；同一周漏第 2 天就断了。
+ * 每周（周一到周日）可以漏 MISSES_PER_WEEK 天不断签，漏的那几天不计入天数；同一周再多漏一天就断了。
  */
 export function currentStreak(days: Readonly<Record<string, DayRow>>, today: string): number {
   const checkedDays = Object.keys(days).filter((d) => days[d][2] === 1);
@@ -200,7 +202,7 @@ export function currentStreak(days: Readonly<Record<string, DayRow>>, today: str
     return 0;
   }
   const earliest = checkedDays.reduce((a, b) => (a < b ? a : b));
-  const usedWeeks = new Set<string>();
+  const missed = new Map<string, number>();
   let n = 0;
   let d = days[today]?.[2] === 1 ? today : addDays(today, -1);
   while (d >= earliest) {
@@ -208,10 +210,11 @@ export function currentStreak(days: Readonly<Record<string, DayRow>>, today: str
       n++;
     } else {
       const week = weekStart(d);
-      if (usedWeeks.has(week)) {
+      const n = (missed.get(week) ?? 0) + 1;
+      if (n > MISSES_PER_WEEK) {
         break;
       }
-      usedWeeks.add(week);
+      missed.set(week, n);
     }
     d = addDays(d, -1);
   }

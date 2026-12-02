@@ -320,7 +320,7 @@ export class DailyTask implements vscode.Disposable {
 
   /**
    * 记一次作答的统计，并检查今天有没有打卡：今日任务全部听写完就算打卡；
-   * 每日任务没开或今天没有任务时，听写过任意一个词也算。返回打破了哪些纪录
+   * 每日任务没开或今天没有任务时，听写过任意一个词也算（听过也算，见 checkInByListening）。返回打破了哪些纪录
    */
   recordStats(item: DictationItem, grade: Grade, elapsedMs: number, now = Date.now()): Promise<RecordKind[]> {
     const day = this.todayKey(now);
@@ -330,6 +330,23 @@ export class DailyTask implements vscode.Disposable {
       const r = applyAnswer(s, { time: now, day, word: item.word, mode: itemMode(item), grade, elapsedMs });
       return { stats: done ? checkIn(r.stats, day) : r.stats, result: r.broken };
     });
+  }
+
+  /**
+   * 后台播放读完一个词。每日任务没开、或者今天没有任务时，听过单词就算打卡；
+   * 有任务时要把任务听写完才算（见 recordStats）
+   */
+  async checkInByListening(now = Date.now()): Promise<void> {
+    const plan = this.today();
+    if (plan && plan.newWords.length + plan.reviewWords.length > 0) {
+      return;
+    }
+    const day = this.todayKey(now);
+    // 每读完一个词都会调用，已经打过卡就不再写存储
+    if (this.stats.read().days[day]?.[2] === 1) {
+      return;
+    }
+    await this.stats.update(day, (s) => ({ stats: checkIn(s, day), result: null }));
   }
 
   /** 一组结束：更新单组最高正确率。返回打破了哪些纪录 */

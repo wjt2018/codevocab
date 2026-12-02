@@ -79,18 +79,23 @@ function days(spec: Record<string, 0 | 1>): Record<string, DayRow> {
   return Object.fromEntries(Object.entries(spec).map(([d, c]) => [d, [5, 5, c] as DayRow]));
 }
 
-test('currentStreak：今天还没打卡不算断；每周可以漏 1 天', () => {
+test('currentStreak：今天还没打卡不算断；每周可以漏 2 天', () => {
   // 2026-11-30 是周一
   assert.equal(currentStreak(days({ '2026-11-30': 1, '2026-12-01': 1 }), '2026-12-02'), 2);
   assert.equal(currentStreak(days({ '2026-11-30': 1, '2026-12-01': 1, '2026-12-02': 1 }), '2026-12-02'), 3);
-  // 周二漏了，同一周只漏一天，不断
-  assert.equal(currentStreak(days({ '2026-11-30': 1, '2026-12-02': 1 }), '2026-12-02'), 2);
-  // 同一周漏两天，断在第二个漏的地方
-  assert.equal(currentStreak(days({ '2026-11-30': 1, '2026-12-03': 1 }), '2026-12-03'), 1);
-  // 上周日漏了、这周二漏了：不同的周，各算一次
+  // 同一周漏 2 天（周二、周三），不断
+  assert.equal(currentStreak(days({ '2026-11-30': 1, '2026-12-03': 1 }), '2026-12-03'), 2);
+  // 同一周漏第 3 天就断了：周一到周三漏了，周四打卡，上周日也打过卡
+  assert.equal(currentStreak(days({ '2026-11-29': 1, '2026-12-03': 1 }), '2026-12-03'), 1);
+  // 周末两天不学（上周六、周日），周一到周三打卡：不断
   assert.equal(
-    currentStreak(days({ '2026-11-28': 1, '2026-11-30': 1, '2026-12-02': 1 }), '2026-12-02'),
-    3,
+    currentStreak(days({ '2026-11-27': 1, '2026-11-30': 1, '2026-12-01': 1, '2026-12-02': 1 }), '2026-12-02'),
+    4,
+  );
+  // 上周漏 2 天、这周漏 2 天：不同的周各自计算
+  assert.equal(
+    currentStreak(days({ '2026-11-25': 1, '2026-11-26': 1, '2026-11-27': 1, '2026-12-02': 1 }), '2026-12-02'),
+    4,
   );
   assert.equal(currentStreak({}, '2026-12-02'), 0);
   // 有听写但没打卡的日子算漏

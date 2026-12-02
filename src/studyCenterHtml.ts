@@ -465,7 +465,7 @@ export function getStudyCenterHtml(nonce: string): string {
     if (!has) return;
     $('ovStreak').textContent = String(st.streak);
     $('ovStreakLabel').textContent = '连续打卡（天）' + (st.checkedToday ? ' · 今天 ✔' : '');
-    $('ovStreakLabel').title = '完成当天的今日任务就算打卡（没有任务的日子，听写过就算）。每周可以漏 1 天，不断签。';
+    $('ovStreakLabel').title = '完成当天的今日任务就算打卡（没开每日任务或当天没有任务时，听过单词就算）。每周可以漏 2 天，不断签。';
     $('ovWeek').textContent = weekText(st.week);
     renderRecords(st.records);
     renderHeatmap(st.heatmap, st.today);

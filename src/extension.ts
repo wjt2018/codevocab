@@ -581,6 +581,10 @@ class Player implements vscode.Disposable {
         this.render();
         break;
       case 'done':
+        // 真正读完了才算听过（看门狗超时不算）
+        if (m.id === this.speakId && this.playing) {
+          void this.daily.checkInByListening().catch((e) => console.error('[CodeVocab] 保存打卡失败', e));
+        }
         this.onSpoken(m.id);
         break;
       case 'error':
