@@ -465,8 +465,8 @@ export class StudyCenter implements vscode.Disposable {
         this.postState();
         break;
       case 'sharePeriod':
+        // 网页已经自己切过去了（两份数据都发过去了），这里只记下来给保存、复制用，不用重发
         this.sharePeriod = m.period === 'month' ? 'month' : 'week';
-        this.postState();
         break;
       case 'savePng':
         void this.savePng(m.dataUrl);
@@ -592,7 +592,11 @@ export class StudyCenter implements vscode.Disposable {
       review: this.screen === 'review' ? this.reviewState() : null,
       stats: ['overview', 'result', 'achievements', 'share'].includes(this.screen) ? this.daily.statsView() : null,
       achievements: ACHIEVEMENTS,
-      share: this.screen === 'share' ? this.daily.shareSummary(this.sharePeriod) : null,
+      // 本周、本月一起发，网页里切换不用等扩展进程
+      share:
+        this.screen === 'share'
+          ? { period: this.sharePeriod, week: this.daily.shareSummary('week'), month: this.daily.shareSummary('month') }
+          : null,
       curve: this.screen === 'review' && this.curveKey && this.curveData?.key === this.curveKey ? this.curveData : null,
       returnTo: this.returnTo,
       question:

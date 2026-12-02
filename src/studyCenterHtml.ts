@@ -780,7 +780,7 @@ export function getStudyCenterHtml(nonce: string): string {
     cells: ['#21262d', '#0e4429', '#006d32', '#26a641', '#39d353'],
   };
   function renderShare() {
-    const sh = S.share;
+    const sh = S.share[S.share.period];
     for (const b of document.querySelectorAll('[data-period]')) b.classList.toggle('on', b.dataset.period === sh.period);
     drawShareCard(sh);
   }
@@ -1347,7 +1347,13 @@ export function getStudyCenterHtml(nonce: string): string {
   $('shareCopy').addEventListener('click', () => post({ type: 'copyMarkdown' }));
   $('shareSave').addEventListener('click', () => post({ type: 'savePng', dataUrl: $('shareCanvas').toDataURL('image/png') }));
   for (const b of document.querySelectorAll('[data-period]')) {
-    b.addEventListener('click', () => post({ type: 'sharePeriod', period: b.dataset.period }));
+    b.addEventListener('click', () => {
+      // 两份数据都在手上，直接重画；扩展那边只记一下，保存、复制时用
+      if (!S || !S.share || S.share.period === b.dataset.period) return;
+      S.share.period = b.dataset.period;
+      renderShare();
+      post({ type: 'sharePeriod', period: b.dataset.period });
+    });
   }
   $('cvDictate').addEventListener('click', () => post({ type: 'curveDictate' }));
   $('rvBody').addEventListener('click', (e) => {
