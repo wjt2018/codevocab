@@ -23,7 +23,8 @@ import { Grade, Scheduler } from './srs/scheduler';
 import { ReviewRow, buildReviewRows } from './srs/reviewList';
 import { ForecastDay, dueForecast } from './srs/forecast';
 import { buildWordCurve } from './srs/curve';
-import { AchievementFacts, satisfied, unlock } from './srs/achievements';
+import { AchievementFacts, achievementName, satisfied, unlock } from './srs/achievements';
+import { SharePeriod, ShareSummary, shareSummary } from './srs/share';
 import {
   RecordKind,
   StatsStore,
@@ -34,6 +35,7 @@ import {
   currentStreak,
   heatmapDays,
   statsFromLogs,
+  weekStart,
   weekSummary,
 } from './srs/stats';
 import type { ReviewLogRow } from './srs/reviewLog';
@@ -431,6 +433,18 @@ export class DailyTask implements vscode.Disposable {
       stats: s.total ? s : statsFromLogs(logs, this.settings().dayStartHour),
       result: null,
     }));
+  }
+
+  /** 分享卡片：本周或本月的成绩 */
+  shareSummary(period: SharePeriod, now = Date.now()): ShareSummary {
+    const s = this.stats.read();
+    const today = this.todayKey(now);
+    const from = period === 'week' ? weekStart(today) : today.slice(0, 8) + '01';
+    const achievements = Object.entries(s.ach)
+      .filter(([, time]) => this.todayKey(time) >= from)
+      .sort((a, b) => a[1] - b[1])
+      .map(([id]) => achievementName(id));
+    return shareSummary(s.days, today, period, currentStreak(s.days, today), achievements);
   }
 
   /** 学习中心显示用的统计：连续打卡、本周小结、个人纪录、热力图 */

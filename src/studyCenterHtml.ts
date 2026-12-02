@@ -197,6 +197,9 @@ export function getStudyCenterHtml(nonce: string): string {
   .ach.locked { opacity: .5; border-style: dashed; background: none; }
   .ach.unlocked { border-color: var(--vscode-charts-yellow, #bf8803); }
 
+  /* 分享卡片 */
+  #shareCanvas { display: block; max-width: 100%; margin-top: 8px; border-radius: 10px; }
+
   /* 结果页 */
   pre.log {
     font-family: var(--vscode-editor-font-family); font-size: var(--vscode-editor-font-size);
@@ -248,6 +251,7 @@ export function getStudyCenterHtml(nonce: string): string {
   <div id="ovHeat" hidden>
     <h2 class="group">最近一年 <span class="muted" id="hmTotal"></span></h2>
     <div id="hmChart" class="fc hm"></div>
+    <div class="buttons" style="margin-top:8px"><button id="ovShare" class="secondary" title="把本周或本月的成绩做成图片或 Markdown">生成分享卡片</button></div>
     <div class="legend muted right">少<span class="sw hm0"></span><span class="sw hm1"></span><span class="sw hm2"></span><span class="sw hm3"></span><span class="sw hm4"></span>多</div>
   </div>
   <div id="ovRecords" hidden>
@@ -299,6 +303,24 @@ export function getStudyCenterHtml(nonce: string): string {
 <section id="achievements" hidden>
   <h1>成就 <span class="muted" id="achSummary"></span></h1>
   <div class="achGrid" id="achGrid"></div>
+</section>
+
+<!-- 分享卡片 -->
+<section id="share" hidden>
+  <h1>分享卡片</h1>
+  <div class="toolbar">
+    <span class="seg">
+      <button class="secondary" data-period="week">本周</button>
+      <button class="secondary" data-period="month">本月</button>
+    </span>
+  </div>
+  <canvas id="shareCanvas"></canvas>
+  <div class="buttons">
+    <button id="shareSave">保存 PNG…</button>
+    <button id="shareCopy" class="secondary">复制 Markdown</button>
+    <button id="shareBack" class="secondary">返回</button>
+  </div>
+  <p class="muted">卡片只在本机生成，不会上传。发到哪里由你决定。</p>
 </section>
 
 <!-- 单词遗忘曲线：复习列表上的抽屉 -->
@@ -429,7 +451,7 @@ export function getStudyCenterHtml(nonce: string): string {
 
   // ---- 画面 ----
   function showScreen(name) {
-    for (const id of ['overview', 'review', 'achievements', 'dictation', 'result']) $(id).hidden = id !== name;
+    for (const id of ['overview', 'review', 'achievements', 'share', 'dictation', 'result']) $(id).hidden = id !== name;
     document.body.classList.toggle('wide', name === 'review');
     const tabbed = name === 'overview' || name === 'review' || name === 'achievements';
     $('tabs').hidden = !tabbed;
@@ -444,6 +466,7 @@ export function getStudyCenterHtml(nonce: string): string {
     if (S.screen === 'overview') renderOverview();
     else if (S.screen === 'review' && S.review) renderReview();
     else if (S.screen === 'achievements' && S.stats) renderAchievements();
+    else if (S.screen === 'share' && S.share) renderShare();
     else if (S.screen === 'dictation' && S.question) renderQuestion();
     else if (S.screen === 'result' && S.result) renderResult();
     $('curve').hidden = !(S.screen === 'review' && S.curve);
@@ -748,6 +771,103 @@ export function getStudyCenterHtml(nonce: string): string {
     const more = v.matched - v.rows.length;
     $('rvMore').hidden = more <= 0;
     $('rvMore').textContent = '显示更多（还有 ' + more + ' 个）';
+  }
+
+  // ---- 分享卡片 ----
+  // 卡片用固定的深色配色，不跟编辑器主题走：发出去以后在哪里看都一样
+  const CARD = {
+    bg: '#0d1117', panel: '#161b22', text: '#e6edf3', dim: '#8b949e', green: '#3fb950', yellow: '#d29922',
+    cells: ['#21262d', '#0e4429', '#006d32', '#26a641', '#39d353'],
+  };
+  function renderShare() {
+    const sh = S.share;
+    for (const b of document.querySelectorAll('[data-period]')) b.classList.toggle('on', b.dataset.period === sh.period);
+    drawShareCard(sh);
+  }
+
+  function drawShareCard(sh) {
+    const canvas = $('shareCanvas');
+    const css = getComputedStyle(document.body);
+    const sans = css.fontFamily || 'sans-serif';
+    const mono = css.getPropertyValue('--vscode-editor-font-family').trim() || 'monospace';
+    const W = 640, pad = 32, gap = 6;
+    const rows = sh.calendar.length / 7;
+    const cellW = (W - pad * 2 - gap * 6) / 7;
+    const cellH = sh.period === 'week' ? 56 : 34;
+    const H = pad + 22 + 44 + 84 + 22 + rows * (cellH + gap) + (sh.achievements.length ? 34 : 0) + 56 + pad;
+    const scale = 2;
+    canvas.width = W * scale;
+    canvas.height = H * scale;
+    canvas.style.width = W + 'px';
+    const g = canvas.getContext('2d');
+    g.scale(scale, scale);
+    const text = (t, x, y, font, color, align) => {
+      g.font = font;
+      g.fillStyle = color;
+      g.textAlign = align || 'left';
+      g.fillText(t, x, y);
+    };
+    const round = (x, y, w, h, r, color) => {
+      g.fillStyle = color;
+      g.beginPath();
+      g.roundRect(x, y, w, h, r);
+      g.fill();
+    };
+    round(0, 0, W, H, 16, CARD.bg);
+
+    let y = pad + 14;
+    text('> codevocab stats --' + sh.period, pad, y, '14px ' + mono, CARD.dim);
+    y += 40;
+    const title = sh.period === 'week' ? '本周背单词成绩' : Number(sh.from.slice(5, 7)) + ' 月背单词成绩';
+    text(title, pad, y, '600 26px ' + sans, CARD.text);
+    text(sh.from.replace(/-/g, '.') + ' – ' + sh.to.replace(/-/g, '.'), W - pad, y, '14px ' + mono, CARD.dim, 'right');
+
+    // 四个数字
+    y += 26;
+    const rate = sh.answers ? Math.round((sh.passed / sh.answers) * 100) + '%' : '—';
+    const stats = [[String(sh.answers), '听写（词）'], [rate, '正确率'], [String(sh.checkedDays), '打卡（天）'], [String(sh.streak), '连续打卡（天）']];
+    const boxW = (W - pad * 2 - 12 * 3) / 4;
+    stats.forEach(([num, label], i) => {
+      const x = pad + i * (boxW + 12);
+      round(x, y, boxW, 70, 8, CARD.panel);
+      text(num, x + 14, y + 38, '600 28px ' + sans, i === 1 ? CARD.green : CARD.text);
+      text(label, x + 14, y + 58, '12px ' + sans, CARD.dim);
+    });
+    y += 84 + 16;
+
+    // 日历：一行一周
+    ['一', '二', '三', '四', '五', '六', '日'].forEach((d, i) => text(d, pad + i * (cellW + gap) + cellW / 2, y, '12px ' + sans, CARD.dim, 'center'));
+    y += 8;
+    sh.calendar.forEach((d, i) => {
+      const x = pad + (i % 7) * (cellW + gap);
+      const cy = y + Math.floor(i / 7) * (cellH + gap);
+      if (d.outside) {
+        g.strokeStyle = CARD.panel;
+        g.lineWidth = 1;
+        g.beginPath();
+        g.roundRect(x + 0.5, cy + 0.5, cellW - 1, cellH - 1, 5);
+        g.stroke();
+        return;
+      }
+      const n = d.answers;
+      const level = n === 0 ? 0 : n < 10 ? 1 : n < 20 ? 2 : n < 40 ? 3 : 4;
+      round(x, cy, cellW, cellH, 5, CARD.cells[level]);
+      text(String(Number(d.date.slice(8))), x + 7, cy + 15, '11px ' + mono, level >= 3 ? CARD.bg : CARD.dim);
+      if (d.checked) text('✔', x + cellW - 7, cy + cellH - 8, '600 13px ' + sans, level >= 3 ? CARD.bg : CARD.green, 'right');
+    });
+    y += rows * (cellH + gap) + 6;
+
+    if (sh.achievements.length) {
+      y += 20;
+      text('🏆 ' + sh.achievements.join(' · '), pad, y, '14px ' + sans, CARD.yellow);
+      y += 14;
+    }
+
+    // 页脚：一行编译日志
+    y += 32;
+    const ok = sh.answers > 0;
+    text(ok ? '✔ Build succeeded: ' + sh.answers + ' words, ' + rate + ' passed' : '○ Nothing to build yet', pad, y, '14px ' + mono, ok ? CARD.green : CARD.dim);
+    text('CodeVocab · 码上背单词', W - pad, y, '13px ' + sans, CARD.dim, 'right');
   }
 
   // ---- 成就 ----
@@ -1198,6 +1318,13 @@ export function getStudyCenterHtml(nonce: string): string {
   });
   // 点整行（包括复选框本身）切换勾选
   $('cvClose').addEventListener('click', () => post({ type: 'closeCurve' }));
+  $('ovShare').addEventListener('click', () => post({ type: 'openShare' }));
+  $('shareBack').addEventListener('click', () => post({ type: 'overview' }));
+  $('shareCopy').addEventListener('click', () => post({ type: 'copyMarkdown' }));
+  $('shareSave').addEventListener('click', () => post({ type: 'savePng', dataUrl: $('shareCanvas').toDataURL('image/png') }));
+  for (const b of document.querySelectorAll('[data-period]')) {
+    b.addEventListener('click', () => post({ type: 'sharePeriod', period: b.dataset.period }));
+  }
   $('cvDictate').addEventListener('click', () => post({ type: 'curveDictate' }));
   $('rvBody').addEventListener('click', (e) => {
     const cb = e.target.closest('[data-curve]');

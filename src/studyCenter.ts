@@ -13,6 +13,9 @@ import { DictationItem, DictationSession, SessionSummary, SubmitResult, itemMode
 import { cardKey } from './srs/store';
 import { RecordKind } from './srs/stats';
 import { ACHIEVEMENTS } from './srs/achievements';
+import { SharePeriod, shareMarkdown } from './srs/share';
+import * as os from 'os';
+import * as path from 'path';
 import { Word, bookDisplayName } from './wordbook';
 
 /** 学习中心需要播放器提供的能力 */
@@ -57,6 +60,11 @@ type FromPage =
   | { type: 'back' }
   | { type: 'openReview' }
   | { type: 'openAchievements' }
+  /** 分享卡片：打开、切换本周 / 本月、保存 PNG（网页用 canvas 画好传过来）、复制 Markdown */
+  | { type: 'openShare' }
+  | { type: 'sharePeriod'; period: SharePeriod }
+  | { type: 'savePng'; dataUrl: string }
+  | { type: 'copyMarkdown' }
   | { type: 'reviewQuery'; query: unknown }
   | { type: 'reviewMore' }
   /** 勾选或取消勾选几个词 */
@@ -70,7 +78,7 @@ type FromPage =
   /** 曲线抽屉里的「听写这个词」 */
   | { type: 'curveDictate' };
 
-type Screen = 'overview' | 'review' | 'achievements' | 'dictation' | 'result';
+type Screen = 'overview' | 'review' | 'achievements' | 'share' | 'dictation' | 'result';
 
 /** 复习列表一次显示多少行，「显示更多」每次再加这么多 */
 const REVIEW_PAGE = 200;
@@ -105,6 +113,7 @@ export class StudyCenter implements vscode.Disposable {
   private reviewLimit = REVIEW_PAGE;
   private readonly selected = new Set<string>();
   /** 复习列表上打开了哪个词的遗忘曲线 */
+  private sharePeriod: SharePeriod = 'week';
   private curveKey: string | undefined;
   private curveData: ReturnType<DailyTask['wordCurve']> | undefined;
   private readonly disposables: vscode.Disposable[] = [];
@@ -447,6 +456,23 @@ export class StudyCenter implements vscode.Disposable {
       case 'openAchievements':
         this.openAchievements();
         break;
+      case 'openShare':
+        this.endSession();
+        this.screen = 'share';
+        this.postState();
+        break;
+      case 'sharePeriod':
+        this.sharePeriod = m.period === 'month' ? 'month' : 'week';
+        this.postState();
+        break;
+      case 'savePng':
+        void this.savePng(m.dataUrl);
+        break;
+      case 'copyMarkdown':
+        void vscode.env.clipboard.writeText(shareMarkdown(this.daily.shareSummary(this.sharePeriod))).then(() =>
+          vscode.window.showInformationMessage('CodeVocab：成绩卡的 Markdown 已复制，可以直接粘贴到聊天、issue 或周报里。'),
+        );
+        break;
       case 'openReview':
         this.openReview();
         break;
@@ -561,8 +587,9 @@ export class StudyCenter implements vscode.Disposable {
         forecast: this.screen === 'overview' ? this.daily.forecast() : [],
       },
       review: this.screen === 'review' ? this.reviewState() : null,
-      stats: this.screen === 'overview' || this.screen === 'result' || this.screen === 'achievements' ? this.daily.statsView() : null,
+      stats: ['overview', 'result', 'achievements', 'share'].includes(this.screen) ? this.daily.statsView() : null,
       achievements: ACHIEVEMENTS,
+      share: this.screen === 'share' ? this.daily.shareSummary(this.sharePeriod) : null,
       curve: this.screen === 'review' && this.curveKey && this.curveData?.key === this.curveKey ? this.curveData : null,
       returnTo: this.returnTo,
       question:
@@ -603,6 +630,34 @@ export class StudyCenter implements vscode.Disposable {
         rate: cfg.get<number>('rate', 0.9),
       },
     });
+  }
+
+  /** 把网页画好的成绩卡存成 PNG */
+  private async savePng(dataUrl: unknown) {
+    const m = typeof dataUrl === 'string' ? /^data:image\/png;base64,([A-Za-z0-9+/=]+)$/.exec(dataUrl) : null;
+    if (!m) {
+      return;
+    }
+    const today = this.daily.todayKey();
+    const target = await vscode.window.showSaveDialog({
+      title: '保存成绩卡',
+      defaultUri: vscode.Uri.file(path.join(os.homedir(), `codevocab-${this.sharePeriod}-${today}.png`)),
+      filters: { 图片: ['png'] },
+      saveLabel: '保存',
+    });
+    if (!target) {
+      return;
+    }
+    try {
+      await vscode.workspace.fs.writeFile(target, Buffer.from(m[1], 'base64'));
+    } catch (e) {
+      void vscode.window.showErrorMessage(`CodeVocab：保存失败：${(e as Error).message}`);
+      return;
+    }
+    const choice = await vscode.window.showInformationMessage('CodeVocab：成绩卡已保存。', '打开所在文件夹');
+    if (choice) {
+      void vscode.commands.executeCommand('revealFileInOS', target);
+    }
   }
 
   /** 复习列表画面的数据：筛选后的前 reviewLimit 行，以及筛选用的统计 */
