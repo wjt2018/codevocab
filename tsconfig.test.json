@@ -1,0 +1,11 @@
+{
+  // 单元测试：把 src/ 和 test/ 一起编译到 out-test/，再用 node --test 运行。
+  // 只测不依赖 vscode 模块的文件。
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "rootDir": ".",
+    "outDir": "out-test",
+    "sourceMap": false
+  },
+  "include": ["src/wordbook.ts", "src/progress.ts", "src/srs", "test"]
+}

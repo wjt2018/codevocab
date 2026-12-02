@@ -26,8 +26,10 @@ npm install
 
 | 命令 | 作用 |
 |---|---|
-| `npm run compile` | 编译 TypeScript 到 `out/` |
-| `npm run watch` | 监听文件变化并自动编译（F5 会自动运行） |
+| `npm run compile` | 类型检查（`tsc --noEmit`），再用 esbuild 把源码和依赖打包成 `out/extension.js` |
+| `npm run typecheck` | 只做类型检查 |
+| `npm test` | 运行单元测试（`test/*.test.ts`，用 Node 自带的 `node:test`） |
+| `npm run watch:tsc` / `npm run watch:esbuild` | 监听文件变化，持续做类型检查 / 持续打包（F5 会同时运行这两个） |
 | `npm run package` | 打包成 `.vsix`，可以在本地安装测试。插件商店显示的 README 会去掉 `<!-- github-only:start -->` 和 `<!-- github-only:end -->` 之间的内容（见 `scripts/marketplace-readme.js`），所以要用这个命令打包，不要直接运行 `npx vsce package` |
 
 ## 项目结构
@@ -35,8 +37,11 @@ npm install
 ```
 codevocab/
 ├── src/
-│   ├── extension.ts              # 插件主体：单词本加载、播放流程、状态栏、命令
+│   ├── extension.ts              # 插件主体：播放流程、状态栏、命令
+│   ├── wordbook.ts               # 单词本：词条类型、内置词库列表、文件解析（不依赖 vscode）
+│   ├── progress.ts               # 播放进度的 key 和旧 key 迁移（不依赖 vscode）
 │   └── webview.ts                # 发音面板：用 Web Speech API 朗读，提供按钮、跳转和词库切换
+├── test/                         # 单元测试，只测不依赖 vscode 的模块
 ├── wordbooks/                    # 内置词库（由脚本生成，不要手动修改）
 │   ├── programmer.json ...
 │   ├── ECDICT-LICENSE.txt
@@ -181,7 +186,7 @@ extension.ts（播放进度、状态栏）  ── speak / stop / show ──▶
 ## 提交代码
 
 - 一个 Pull Request 只做一件事，方便审查。
-- 提交前确认 `npm run compile` 没有错误，并在扩展开发宿主里实际试过改动。
+- 提交前确认 `npm run compile` 和 `npm test` 没有错误，并在扩展开发宿主里实际试过改动。
 - 用户能感受到的变化，请记录在 [CHANGELOG.md](CHANGELOG.md) 的 `## [Unreleased]` 下面。
 - **不要修改 `package.json` 里的版本号**，版本号在发布时统一修改。
 - 不要提交 `out/`、`node_modules/`、`.vsix` 文件和 `ecdict.csv`。

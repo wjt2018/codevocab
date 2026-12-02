@@ -3,6 +3,7 @@
   "language": "en",
   "words": [
     "codevocab",
+    "Huihui",
     "ECDICT",
     "IELTS",
     "TOEFL",
@@ -15,13 +16,23 @@
     "VSCodium",
     "Miaoo",
     "wordbook",
-    "wordbooks"
+    "wordbooks",
+    "FSRS",
+    "esbuild",
+    "retrievability",
+    "mulberry",
+    "analyses",
+    "recieve",
+    "colur",
+    "colr",
+    "apii"
   ],
   "ignorePaths": [
     "wordbooks/**",
     "scripts/*.tsv",
     "node_modules/**",
-    "out/**"
+    "out/**",
+    "out-test/**"
   ],
   "ignoreRegExpList": [
     "/\\/[^/\\s]*[ˈˌəɪʊɒʌæɜɔθðʃʒŋː][^/\\s]*\\//g"

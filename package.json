@@ -1,8 +1,8 @@
 {
   "name": "codevocab",
   "displayName": "CodeVocab · 码上背单词",
-  "description": "写代码时在后台朗读单词和中文释义，状态栏同步显示词性和意思。内置程序员词汇、程序员易读错词、商务英语，以及四六级、考研、雅思、托福、GRE 词库。Listen to vocabulary while you code.",
-  "version": "0.3.0",
+  "description": "写代码时在后台朗读单词和中文释义，状态栏同步显示词性和意思；每天一组听写，按遗忘曲线安排复习。内置程序员词汇、程序员易读错词、商务英语，以及四六级、考研、雅思、托福、GRE 词库。Listen to vocabulary while you code.",
+  "version": "0.4.0",
   "publisher": "Miaoo",
   "license": "MIT",
   "icon": "images/icon.png",
@@ -54,7 +54,9 @@
     "business english",
     "商务英语",
     "pronunciation",
-    "发音"
+    "发音",
+    "dictation",
+    "听写"
   ],
   "activationEvents": [
     "onStartupFinished"
@@ -99,6 +101,71 @@
         "command": "codevocab.selectWordbook",
         "title": "选择单词本…",
         "category": "CodeVocab"
+      },
+      {
+        "command": "codevocab.startDictation",
+        "title": "开始听写",
+        "category": "CodeVocab",
+        "icon": "$(edit)"
+      },
+      {
+        "command": "codevocab.dictateCurrent",
+        "title": "听写当前单词",
+        "category": "CodeVocab"
+      },
+      {
+        "command": "codevocab.openStudyCenter",
+        "title": "打开学习中心",
+        "category": "CodeVocab",
+        "icon": "$(mortar-board)"
+      },
+      {
+        "command": "codevocab.openReviewList",
+        "title": "复习列表",
+        "category": "CodeVocab",
+        "icon": "$(list-ordered)"
+      },
+      {
+        "command": "codevocab.exportData",
+        "title": "导出学习记录…",
+        "category": "CodeVocab"
+      },
+      {
+        "command": "codevocab.importData",
+        "title": "导入学习记录…",
+        "category": "CodeVocab"
+      },
+      {
+        "command": "codevocab.toggleDaily",
+        "title": "开启 / 关闭每日任务",
+        "category": "CodeVocab"
+      },
+      {
+        "command": "codevocab.enableDaily",
+        "title": "开启每日任务",
+        "category": "CodeVocab",
+        "icon": "$(checklist)"
+      },
+      {
+        "command": "codevocab.showDaily",
+        "title": "今日任务…",
+        "category": "CodeVocab",
+        "icon": "$(checklist)"
+      },
+      {
+        "command": "codevocab.togglePlayMode",
+        "title": "切换播放范围（今日任务 / 整本单词本）",
+        "category": "CodeVocab"
+      },
+      {
+        "command": "codevocab.moreNewWords",
+        "title": "再来 10 个新词",
+        "category": "CodeVocab"
+      },
+      {
+        "command": "codevocab.regenerateDaily",
+        "title": "重新生成今日任务",
+        "category": "CodeVocab"
       }
     ],
     "keybindings": [
@@ -131,6 +198,16 @@
         "command": "codevocab.goTo",
         "key": "ctrl+alt+g",
         "mac": "cmd+alt+g"
+      },
+      {
+        "command": "codevocab.startDictation",
+        "key": "ctrl+alt+d",
+        "mac": "cmd+alt+d"
+      },
+      {
+        "command": "codevocab.openStudyCenter",
+        "key": "ctrl+alt+l",
+        "mac": "cmd+alt+l"
       }
     ],
     "configuration": {
@@ -223,6 +300,95 @@
           "type": "boolean",
           "default": false,
           "description": "在状态栏中显示音标（英式和美式两种，使用「程序员易读错词」时建议开启）。"
+        },
+        "codevocab.daily.enabled": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "开启每日任务：每天从任务单词本里抽一批新词，加上到期要复习的词，默认只在这些词里播放。关闭后和 0.3.0 的行为完全一样。"
+        },
+        "codevocab.daily.wordbook": {
+          "type": "string",
+          "default": "",
+          "enum": [
+            "",
+            "programmer",
+            "business",
+            "cet4",
+            "cet6",
+            "kaoyan",
+            "ielts",
+            "toefl",
+            "gre",
+            "gaokao",
+            "zhongkao"
+          ],
+          "enumItemLabels": [
+            "跟随当前播放的单词本",
+            "程序员词汇",
+            "商务英语",
+            "大学英语四级",
+            "大学英语六级",
+            "考研",
+            "雅思 IELTS",
+            "托福 TOEFL",
+            "GRE",
+            "高考",
+            "中考"
+          ],
+          "markdownDescription": "每日新词从哪本单词本里抽。默认跟随当前播放的单词本（包括自定义单词本）。「程序员易读错词」只能播放，不能用作每日任务。当天修改，第二天生效。"
+        },
+        "codevocab.daily.newWords": {
+          "type": "number",
+          "default": 20,
+          "minimum": 0,
+          "maximum": 200,
+          "markdownDescription": "每天的新词数。0 表示只复习。当天修改，第二天生效。"
+        },
+        "codevocab.daily.maxReviews": {
+          "type": "number",
+          "default": 100,
+          "minimum": 0,
+          "markdownDescription": "每天最多复习多少个词，超出的顺延到第二天。"
+        },
+        "codevocab.daily.maxTotal": {
+          "type": "number",
+          "default": 120,
+          "minimum": 1,
+          "markdownDescription": "每天新词和复习词的总数上限。复习的词多时，新词会自动减少。"
+        },
+        "codevocab.daily.order": {
+          "type": "string",
+          "default": "random",
+          "enum": [
+            "random",
+            "sequential"
+          ],
+          "enumItemLabels": [
+            "随机",
+            "按单词本顺序"
+          ],
+          "markdownDescription": "新词的抽取方式。随机抽取时同一天重启 VS Code 抽到的是同一批。"
+        },
+        "codevocab.daily.dayStartHour": {
+          "type": "number",
+          "default": 4,
+          "minimum": 0,
+          "maximum": 23,
+          "markdownDescription": "每天几点（本地时间）换新的一天。默认凌晨 4 点，熬夜到 3 点还算前一天。"
+        },
+        "codevocab.review.targetRetention": {
+          "type": "number",
+          "default": 0.9,
+          "minimum": 0.8,
+          "maximum": 0.95,
+          "markdownDescription": "复习时希望记住的比例（FSRS 的目标保持率），0.8–0.95。越高复习越频繁。"
+        },
+        "codevocab.dictation.batchSize": {
+          "type": "number",
+          "default": 10,
+          "minimum": 1,
+          "maximum": 50,
+          "markdownDescription": "每组听写多少个词。一组大约 3–5 分钟，可以中途退出，已答的题照样记录。"
         }
       }
     },
@@ -243,19 +409,67 @@
           "name": "发音"
         }
       ]
+    },
+    "menus": {
+      "commandPalette": [
+        {
+          "command": "codevocab.showDaily",
+          "when": "config.codevocab.daily.enabled"
+        },
+        {
+          "command": "codevocab.togglePlayMode",
+          "when": "config.codevocab.daily.enabled"
+        },
+        {
+          "command": "codevocab.moreNewWords",
+          "when": "config.codevocab.daily.enabled"
+        },
+        {
+          "command": "codevocab.regenerateDaily",
+          "when": "config.codevocab.daily.enabled"
+        },
+        {
+          "command": "codevocab.enableDaily",
+          "when": "false"
+        }
+      ],
+      "view/title": [
+        {
+          "command": "codevocab.enableDaily",
+          "when": "view == codevocab.player && !config.codevocab.daily.enabled",
+          "group": "navigation"
+        },
+        {
+          "command": "codevocab.showDaily",
+          "when": "view == codevocab.player && config.codevocab.daily.enabled",
+          "group": "navigation"
+        },
+        {
+          "command": "codevocab.openStudyCenter",
+          "when": "view == codevocab.player",
+          "group": "navigation"
+        }
+      ]
     }
   },
   "scripts": {
-    "vscode:prepublish": "npm run compile",
-    "compile": "tsc -p ./",
-    "watch": "tsc -watch -p ./",
+    "vscode:prepublish": "npm run typecheck && node scripts/esbuild.js --production",
+    "compile": "npm run typecheck && node scripts/esbuild.js",
+    "typecheck": "tsc -p ./ --noEmit",
+    "watch:esbuild": "node scripts/esbuild.js --watch",
+    "watch:tsc": "tsc -p ./ --noEmit --watch",
+    "test": "tsc -p tsconfig.test.json && node --test \"out-test/test/**/*.test.js\"",
     "package": "node scripts/marketplace-readme.js && vsce package --readme-path build/README.md"
   },
   "devDependencies": {
     "@types/node": "^20.0.0",
     "@types/vscode": "~1.85.0",
     "@vscode/vsce": "^4.1.1",
+    "esbuild": "0.28.2",
     "ovsx": "^1.4.0",
     "typescript": "^5.4.0"
+  },
+  "dependencies": {
+    "ts-fsrs": "5.2.3"
   }
 }

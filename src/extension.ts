@@ -1,42 +1,17 @@
 import * as vscode from 'vscode';
-import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { randomBytes } from 'crypto';
 import { getWebviewHtml } from './webview';
 import { builtinProgressKey, fileProgressKey, planProgressMigration } from './progress';
-
-interface Word {
-  word: string;
-  /** 英式音标（内置词库来自 ECDICT）；自定义单词本里不区分英美时也写在这里 */
-  phonetic?: string;
-  /** 美式音标（内置词库来自 CMUdict） */
-  phonetic_us?: string;
-  pos?: string;
-  /** 简短释义：显示在状态栏，也用于朗读 */
-  meaning: string;
-  /** 完整释义（可多行）：显示在悬停提示和发音面板里 */
-  detail?: string;
-  /** 英文释义（可多行）：只显示在悬停提示和发音面板里，不显示在状态栏 */
-  definition_en?: string;
-  /** 朗读文本：系统语音直接读单词可能读错时（如 Nginx），改为朗读这段文本 */
-  speak?: string;
-}
-
-/** 内置单词本，数据由 scripts/build_wordbooks.py 从 ECDICT 生成 */
-const BUILTIN_BOOKS: Record<string, string> = {
-  programmer: '程序员词汇',
-  business: '商务英语',
-  mispronounced: '程序员易读错词',
-  cet4: '大学英语四级',
-  cet6: '大学英语六级',
-  kaoyan: '考研',
-  ielts: '雅思 IELTS',
-  toefl: '托福 TOEFL',
-  gre: 'GRE',
-  gaokao: '高考',
-  zhongkao: '中考',
-};
+import { DailyTask, MORE_NEW_WORDS } from './dailyTask';
+import { WordbookLibrary } from './library';
+import { StudyCenter } from './studyCenter';
+import { ReviewLog } from './srs/reviewLog';
+import { exportStudyData, importStudyData } from './backupCommands';
+import { DAILY_KEY } from './srs/daily';
+import { CARDS_KEY, cardKey } from './srs/store';
+import { BUILTIN_BOOKS, DEFAULT_BOOK, Word, customBookId, formatPhonetic, normalizeBuiltinBook } from './wordbook';
 
 /** Webview -> 插件 的消息 */
 type FromWebview =
@@ -52,23 +27,71 @@ type FromWebview =
   /** 面板「搜索…」按钮 */
   | { type: 'goTo' }
   /** 面板控制按钮 */
-  | { type: 'control'; action: 'togglePlay' | 'toggleVisible' | 'toggleMute' | 'toggleAccent' | 'next' | 'previous' }
+  | {
+      type: 'control';
+      action: 'togglePlay' | 'toggleVisible' | 'toggleMute' | 'toggleAccent' | 'next' | 'previous' | 'dictation';
+    }
   /** 面板单词本下拉框：切换内置单词本 */
   | { type: 'selectBook'; book: string }
   /** 面板单词本下拉框：从文件导入 */
-  | { type: 'importBook' };
-/** 首次安装时默认使用的单词本 */
-const DEFAULT_BOOK = 'programmer';
+  | { type: 'importBook' }
+  /** 面板播放范围切换：今日任务 / 整本单词本 */
+  | { type: 'playMode'; mode: PlayMode }
+  /** 每日任务关闭时，面板上的「开启每日任务」按钮 */
+  | { type: 'enableDaily' };
 
+/** 播放范围：今日任务，或整本单词本（0.3.0 的行为） */
+type PlayMode = 'daily' | 'book';
+
+/** 播放范围的偏好 */
+const PLAY_MODE_KEY = 'codevocab.playMode';
+/** 今日任务的播放进度：{ date, index }，换一天从头开始 */
+const DAILY_INDEX_KEY = 'codevocab.dailyIndex';
+/** 自定义单词本 id → 文件路径。卡片里只记 id，复习时要靠它找回文件 */
+const CUSTOM_BOOKS_KEY = 'codevocab.customBooks';
+/** 是否已经向老用户介绍过每日任务 */
+const DAILY_INTRO_KEY = 'codevocab.dailyIntroShown';
 const VIEW_ID = 'codevocab.player';
 /** 一个单词如果 30 秒还没读完，就认为卡住了，直接跳到下一个 */
 const WATCHDOG_MS = 30_000;
 
+/** 停用时要把还没写回的卡片存好 */
+let activeDaily: DailyTask | undefined;
+
 export async function activate(context: vscode.ExtensionContext) {
+  // 要在写入任何新 key 之前判断
+  const oldUser = isOldUser(context);
   await migrateProgressKeys(context);
-  const player = new Player(context);
+  // 卡片和今日计划随 Settings Sync 同步；播放进度、自定义单词本路径和设备有关，不同步
+  context.globalState.setKeysForSync([CARDS_KEY, DAILY_KEY]);
+
+  const library = new WordbookLibrary(
+    context.extensionPath,
+    (id) => context.globalState.get<Record<string, string>>(CUSTOM_BOOKS_KEY, {})[id],
+  );
+  const daily = new DailyTask(context, library, () => currentBookId(vscode.workspace.getConfiguration('codevocab')));
+  activeDaily = daily;
+  const player = new Player(context, library, daily);
+  const reviewLog = new ReviewLog(context.globalStorageUri.fsPath);
+  const studyCenter = new StudyCenter(context, daily, reviewLog, {
+    suspend: () => player.suspend(),
+    resume: () => player.resume(),
+    currentWord: () => player.currentWord(),
+    muted: () => player.isMuted,
+  });
+  /** 开始听写：每日任务可用时听写今日任务，否则听写当前单词 */
+  const startDictation = () =>
+    daily.unavailableReason() ? studyCenter.startCurrent() : studyCenter.startDaily();
   context.subscriptions.push(
+    daily,
     player,
+    studyCenter,
+    vscode.commands.registerCommand('codevocab.startDictation', startDictation),
+    vscode.commands.registerCommand('codevocab.dictateCurrent', () => studyCenter.startCurrent()),
+    vscode.commands.registerCommand('codevocab.openStudyCenter', () => studyCenter.open()),
+    vscode.commands.registerCommand('codevocab.openReviewList', () => studyCenter.openReview()),
+    vscode.commands.registerCommand('codevocab.exportData', () => exportStudyData(context, daily, reviewLog)),
+    vscode.commands.registerCommand('codevocab.importData', () => importStudyData(daily, reviewLog)),
     vscode.window.registerWebviewViewProvider(VIEW_ID, player.view, {
       // 面板被收起时保留网页，否则一收起就停止发音
       webviewOptions: { retainContextWhenHidden: true },
@@ -80,10 +103,19 @@ export async function activate(context: vscode.ExtensionContext) {
     vscode.commands.registerCommand('codevocab.selectWordbook', () => player.selectWordbook()),
     vscode.commands.registerCommand('codevocab.goTo', () => player.goTo()),
     vscode.commands.registerCommand('codevocab.toggleMute', () => player.toggleMute()),
+    vscode.commands.registerCommand('codevocab.toggleDaily', () => toggleDaily()),
+    vscode.commands.registerCommand('codevocab.enableDaily', () => setDailyEnabled(true)),
+    vscode.commands.registerCommand('codevocab.showDaily', () => player.showDaily()),
+    vscode.commands.registerCommand('codevocab.togglePlayMode', () => player.togglePlayMode()),
+    vscode.commands.registerCommand('codevocab.moreNewWords', () => player.moreNewWords()),
+    vscode.commands.registerCommand('codevocab.regenerateDaily', () => player.regenerateDaily()),
   );
+  void introduceDaily(context, oldUser, player);
 }
 
-export function deactivate() {}
+export function deactivate() {
+  return activeDaily?.cards.flush();
+}
 
 // ---------------------------------------------------------------------------
 // 发音面板（Webview）：只负责出声，播放进度由 Player 控制
@@ -147,29 +179,51 @@ class PlayerView implements vscode.WebviewViewProvider {
 class Player implements vscode.Disposable {
   readonly view: PlayerView;
   private readonly status: vscode.StatusBarItem;
+  /** 状态栏任务项：今日任务完成了多少 */
+  private readonly taskStatus: vscode.StatusBarItem;
   private readonly disposables: vscode.Disposable[] = [];
 
+  /** 当前播放的单词：今日任务的播放列表，或整本单词本 */
   private words: Word[] = [];
-  private progressKey = '';
   private index = 0;
+  /** 当前实际的播放来源。偏好是今日任务，但今日任务为空时会退回整本单词本 */
+  private source: PlayMode = 'book';
+  /** 用户选的播放范围 */
+  private mode: PlayMode;
+  /** 整本单词本及其播放进度 */
+  private bookWords: Word[] = [];
+  private bookIndex = 0;
+  private progressKey = '';
   private playing = false;
   private visible: boolean;
   private muted: boolean;
+  /** 听写时暂停了播放，听写结束后要恢复 */
+  private suspended = false;
   /** 每次朗读的编号，用来丢弃过期的“读完了”消息 */
   private speakId = 0;
   private nextTimer?: NodeJS.Timeout;
   private watchdog?: NodeJS.Timeout;
 
-  constructor(private readonly ctx: vscode.ExtensionContext) {
+  constructor(
+    private readonly ctx: vscode.ExtensionContext,
+    private readonly library: WordbookLibrary,
+    private readonly daily: DailyTask,
+  ) {
     this.view = new PlayerView((m) => this.onMessage(m));
     this.status = vscode.window.createStatusBarItem('codevocab.status', vscode.StatusBarAlignment.Left, 0);
     this.status.name = 'CodeVocab';
     this.status.command = 'codevocab.togglePlay';
+    // 优先级比单词低一点，紧跟在单词右边
+    this.taskStatus = vscode.window.createStatusBarItem('codevocab.daily', vscode.StatusBarAlignment.Left, -1);
+    this.taskStatus.name = 'CodeVocab 今日任务';
     this.visible = ctx.globalState.get('codevocab.visible', true);
     this.muted = ctx.globalState.get('codevocab.muted', false);
+    this.mode = ctx.globalState.get<PlayMode>(PLAY_MODE_KEY, 'daily') === 'book' ? 'book' : 'daily';
 
     this.disposables.push(
       this.status,
+      this.taskStatus,
+      daily.onDidChange(() => this.onDailyChange()),
       vscode.workspace.onDidChangeConfiguration((e) => {
         if (e.affectsConfiguration('codevocab.wordbookPath') || e.affectsConfiguration('codevocab.builtinWordbook')) {
           this.pause();
@@ -190,9 +244,42 @@ class Player implements vscode.Disposable {
     this.disposables.forEach((d) => d.dispose());
   }
 
+  // ---- 给学习中心用 ----
+
+  get isMuted(): boolean {
+    return this.muted;
+  }
+
+  /** 听写开始：正在播放就暂停，并记住要恢复 */
+  suspend() {
+    if (this.playing) {
+      this.suspended = true;
+      this.pause();
+    }
+  }
+
+  /** 听写结束：之前在播放就接着播 */
+  resume() {
+    if (this.suspended) {
+      this.suspended = false;
+      void this.play();
+    }
+  }
+
+  /** 状态栏上当前这个词，以及它所在的单词本 */
+  currentWord(): { word: Word; book: string } | undefined {
+    const word = this.words[this.index];
+    if (!word) {
+      return undefined;
+    }
+    const plan = this.daily.today();
+    return { word, book: this.source === 'daily' && plan ? plan.book : this.currentBook().id };
+  }
+
   // ---- 命令 ----
 
   togglePlay() {
+    this.suspended = false;
     if (this.playing) {
       this.pause();
     } else {
@@ -248,6 +335,8 @@ class Player implements vscode.Disposable {
   }
 
   move(step: number) {
+    // 过了切日时刻就先换成新的一天
+    this.daily.ensureToday();
     if (!this.words.length) {
       return;
     }
@@ -261,7 +350,7 @@ class Player implements vscode.Disposable {
       return;
     }
     this.index = index;
-    void this.ctx.globalState.update(this.progressKey, this.index);
+    this.saveIndex();
     if (this.playing) {
       this.speakCurrent();
     } else {
@@ -403,21 +492,18 @@ class Player implements vscode.Disposable {
     }
   }
 
-  /** 当前单词本：内置的返回 key，自定义的返回 'custom' */
+  /** 当前单词本：内置的返回词库 id，自定义的返回 `custom:<文件名>` */
   private currentBook(): { id: string; name: string } {
     const cfg = this.cfg();
+    const id = currentBookId(cfg);
     const custom = cfg.get<string>('wordbookPath', '').trim();
-    if (custom) {
-      return { id: 'custom', name: path.basename(custom) };
-    }
-    const book = cfg.get<string>('builtinWordbook', DEFAULT_BOOK);
-    const id = book in BUILTIN_BOOKS ? book : DEFAULT_BOOK;
-    return { id, name: BUILTIN_BOOKS[id] };
+    return { id, name: custom ? path.basename(custom) : BUILTIN_BOOKS[id] };
   }
 
   // ---- 播放流程 ----
 
   private async play() {
+    this.daily.ensureToday();
     if (!this.words.length) {
       vscode.window.showWarningMessage('CodeVocab：单词本是空的，请先选择单词本。');
       return;
@@ -524,6 +610,12 @@ class Player implements vscode.Disposable {
       case 'importBook':
         void this.importWordbook();
         break;
+      case 'playMode':
+        void this.setPlayMode(m.mode);
+        break;
+      case 'enableDaily':
+        void setDailyEnabled(true);
+        break;
       case 'control':
         switch (m.action) {
           case 'togglePlay':
@@ -544,6 +636,9 @@ class Player implements vscode.Disposable {
           case 'previous':
             this.move(-1);
             break;
+          case 'dictation':
+            void vscode.commands.executeCommand('codevocab.startDictation');
+            break;
         }
         break;
     }
@@ -563,23 +658,230 @@ class Player implements vscode.Disposable {
 
   private load() {
     const configured = this.cfg().get<string>('wordbookPath', '').trim();
-    let builtin = this.cfg().get<string>('builtinWordbook', DEFAULT_BOOK);
-    if (!(builtin in BUILTIN_BOOKS)) {
-      builtin = DEFAULT_BOOK;
-    }
+    const builtin = normalizeBuiltinBook(this.cfg().get<string>('builtinWordbook', DEFAULT_BOOK));
     const file = configured
       ? resolvePath(configured)
       : path.join(this.ctx.extensionPath, 'wordbooks', `${builtin}.json`);
     this.progressKey = configured ? fileProgressKey(file) : builtinProgressKey(builtin);
+    const id = currentBookId(this.cfg());
+    if (configured) {
+      this.rememberCustomBook(id, file);
+    }
     try {
-      this.words = parseWordbook(file);
+      this.bookWords = this.library.load(id, file);
     } catch (e) {
-      this.words = [];
+      this.bookWords = [];
       vscode.window.showErrorMessage(`CodeVocab：无法读取单词本 ${file}：${(e as Error).message}`);
     }
     const saved = this.ctx.globalState.get<number>(this.progressKey, 0);
-    this.index = saved >= 0 && saved < this.words.length ? saved : 0;
-    this.render();
+    this.bookIndex = saved >= 0 && saved < this.bookWords.length ? saved : 0;
+    // 换了单词本，旧的播放列表作废；refresh 会触发 onDailyChange，重新选播放来源并刷新界面
+    this.words = [];
+    this.daily.ensureToday();
+    this.daily.refresh();
+  }
+
+  /** 记下自定义单词本的路径，以后复习这本里的词时能找到文件 */
+  private rememberCustomBook(id: string, file: string) {
+    const books = this.ctx.globalState.get<Record<string, string>>(CUSTOM_BOOKS_KEY, {});
+    if (books[id] !== file) {
+      void this.ctx.globalState.update(CUSTOM_BOOKS_KEY, { ...books, [id]: file });
+    }
+  }
+
+  // ---- 播放来源：今日任务 / 整本单词本 ----
+
+  /**
+   * 按用户选的播放范围决定播放哪些词。今日任务为空（未开启、不可用、词都查不到）时退回整本单词本。
+   * keepWord：计划变化时尽量停在这个词上。
+   */
+  private applySource(keepWord?: string) {
+    const playlist = this.mode === 'daily' ? this.daily.playlist() : [];
+    if (!playlist.length) {
+      this.source = 'book';
+      this.words = this.bookWords;
+      this.index = this.bookIndex < this.bookWords.length ? this.bookIndex : 0;
+      return;
+    }
+    this.source = 'daily';
+    this.words = playlist;
+    const key = keepWord ? cardKey(keepWord) : undefined;
+    let i = key ? playlist.findIndex((w) => cardKey(w.word) === key) : -1;
+    if (i < 0) {
+      const saved = this.ctx.globalState.get<{ date: string; index: number }>(DAILY_INDEX_KEY);
+      const date = this.daily.today()?.date;
+      i = saved && saved.date === date && saved.index >= 0 && saved.index < playlist.length ? saved.index : 0;
+    }
+    this.index = i;
+  }
+
+  /** 保存当前来源的播放进度 */
+  private saveIndex() {
+    if (this.source === 'daily') {
+      const date = this.daily.today()?.date;
+      if (date) {
+        void this.ctx.globalState.update(DAILY_INDEX_KEY, { date, index: this.index });
+      }
+    } else {
+      this.bookIndex = this.index;
+      void this.ctx.globalState.update(this.progressKey, this.index);
+    }
+  }
+
+  /** 今日计划变了（生成、追加、换了一天、开关）：重新选播放来源 */
+  private onDailyChange() {
+    const before = this.words[this.index];
+    this.applySource(this.source === 'daily' ? before?.word : undefined);
+    const after = this.words[this.index];
+    if (this.playing && after !== before) {
+      if (after) {
+        this.speakCurrent();
+      } else {
+        this.pause();
+      }
+    } else {
+      this.render();
+    }
+  }
+
+  async setPlayMode(mode: PlayMode) {
+    if (mode === 'daily') {
+      const reason = this.daily.unavailableReason();
+      if (reason) {
+        const choice = await vscode.window.showWarningMessage(`CodeVocab：${reason}`, '打开设置');
+        if (choice) {
+          void vscode.commands.executeCommand('workbench.action.openSettings', 'codevocab.daily');
+        }
+        return;
+      }
+      this.daily.ensureToday();
+      if (!this.daily.playlist().length) {
+        vscode.window.showInformationMessage('CodeVocab：今日任务里没有可以播放的词。');
+        return;
+      }
+    }
+    this.mode = mode;
+    void this.ctx.globalState.update(PLAY_MODE_KEY, mode);
+    const before = this.words[this.index];
+    this.applySource();
+    if (this.playing && this.words[this.index] !== before) {
+      this.speakCurrent();
+    } else {
+      this.render();
+    }
+  }
+
+  togglePlayMode() {
+    return this.setPlayMode(this.source === 'daily' ? 'book' : 'daily');
+  }
+
+  // ---- 今日任务命令 ----
+
+  /** 今日任务列表：查看每个词、跳过去播放，以及追加、重新生成、切换播放范围 */
+  async showDaily() {
+    const reason = this.daily.unavailableReason();
+    if (reason) {
+      const choice = await vscode.window.showInformationMessage(`CodeVocab：${reason}`, '打开设置');
+      if (choice) {
+        void vscode.commands.executeCommand('workbench.action.openSettings', 'codevocab.daily');
+      }
+      return;
+    }
+    this.daily.ensureToday();
+    const plan = this.daily.today();
+    if (!plan) {
+      vscode.window.showWarningMessage('CodeVocab：无法生成今日任务，请检查单词本是否能正常读取。');
+      return;
+    }
+    type Item = vscode.QuickPickItem & { word?: string; action?: () => unknown };
+    const done = new Set(plan.done);
+    const c = this.daily.counts();
+    const current = this.currentBook().id;
+    const wordItem = (key: string): Item => {
+      const source = this.daily.cards.get(key)?.book;
+      const w = this.library.lookup(key, [plan.book, ...(source ? [source] : []), current]);
+      return {
+        label: `${done.has(key) ? '$(pass-filled)' : '$(circle-large-outline)'} ${w?.word ?? key}`,
+        description: w ? [w.pos, w.meaning].filter(Boolean).join(' ') : '（找不到这个词所在的单词本）',
+        word: w ? key : undefined,
+      };
+    };
+    const items: Item[] = [
+      { label: '$(edit) 开始听写', description: 'Ctrl+Alt+D', action: () => vscode.commands.executeCommand('codevocab.startDictation') },
+      ...(this.daily.cards.size
+        ? [
+            {
+              label: '$(list-ordered) 复习列表',
+              description: `学过 ${this.daily.cards.size} 个词，按记忆程度排序，可勾选后听写`,
+              action: () => vscode.commands.executeCommand('codevocab.openReviewList'),
+            },
+          ]
+        : []),
+      this.source === 'daily'
+        ? { label: '$(book) 改为播放整本单词本', action: () => this.setPlayMode('book') }
+        : { label: '$(play) 只播放今日任务', action: () => this.setPlayMode('daily') },
+      { label: `$(add) 再来 ${MORE_NEW_WORDS} 个新词`, action: () => this.moreNewWords() },
+      { label: '$(refresh) 重新生成今日任务', description: '按当前设置重新抽，已听写的保留', action: () => this.regenerateDaily() },
+      {
+        label: '$(gear) 每日任务设置',
+        action: () => vscode.commands.executeCommand('workbench.action.openSettings', 'codevocab.daily'),
+      },
+      { label: `新词 ${c.newDone} / ${c.newTotal}`, kind: vscode.QuickPickItemKind.Separator },
+      ...plan.newWords.map(wordItem),
+      { label: `复习 ${c.reviewDone} / ${c.reviewTotal}`, kind: vscode.QuickPickItemKind.Separator },
+      ...plan.reviewWords.map(wordItem),
+    ];
+    const picked = await vscode.window.showQuickPick(items, {
+      title: `今日任务 · ${plan.date}`,
+      placeHolder: '选一个词从它开始播放，或选择上面的操作',
+      matchOnDescription: true,
+    });
+    if (!picked) {
+      return;
+    }
+    if (picked.action) {
+      await picked.action();
+      return;
+    }
+    if (picked.word) {
+      if (this.source !== 'daily') {
+        await this.setPlayMode('daily');
+      }
+      const i = this.words.findIndex((w) => cardKey(w.word) === picked.word);
+      if (this.source === 'daily' && i >= 0) {
+        this.jumpTo(i);
+      }
+    }
+  }
+
+  async moreNewWords() {
+    const reason = this.daily.unavailableReason();
+    if (reason) {
+      vscode.window.showWarningMessage(`CodeVocab：${reason}`);
+      return;
+    }
+    const added = await this.daily.moreNewWords();
+    if (added === 0) {
+      vscode.window.showInformationMessage('CodeVocab：这本单词本里没有还没学过的新词了。');
+    } else {
+      vscode.window.setStatusBarMessage(`CodeVocab：今日任务追加了 ${added} 个新词`, 3000);
+    }
+  }
+
+  async regenerateDaily() {
+    const reason = this.daily.unavailableReason();
+    if (reason) {
+      vscode.window.showWarningMessage(`CodeVocab：${reason}`);
+      return;
+    }
+    const ok = await vscode.window.showWarningMessage(
+      'CodeVocab：按当前设置重新生成今日任务？还没听写的词会换成新抽的，已经听写过的保留。',
+      { modal: true },
+      '重新生成',
+    );
+    if (ok && !(await this.daily.regenerate())) {
+      vscode.window.showWarningMessage('CodeVocab：无法生成今日任务，请检查单词本是否能正常读取。');
+    }
   }
 
   // ---- 界面 ----
@@ -618,7 +920,10 @@ class Player implements vscode.Disposable {
         }
       }
       tip.appendMarkdown('\n\n---\n\n');
-      tip.appendText(`第 ${this.index + 1} / ${this.words.length} 个 · 点击播放/暂停 · Ctrl+Alt+G 跳转${this.muted ? ' · 已静音' : ''}`);
+      const scope = this.source === 'daily' ? '今日任务 ' : '';
+      tip.appendText(
+        `${scope}第 ${this.index + 1} / ${this.words.length} 个 · 点击播放/暂停 · Ctrl+Alt+G 跳转${this.muted ? ' · 已静音' : ''}`,
+      );
       this.status.tooltip = tip;
     }
     if (this.visible) {
@@ -626,6 +931,9 @@ class Player implements vscode.Disposable {
     } else {
       this.status.hide();
     }
+    this.renderTask();
+    const reason = this.daily.unavailableReason();
+    const counts = this.daily.counts();
     this.view.post({
       type: 'show',
       word: w ? { ...w, phoneticText: formatPhonetic(w) } : null,
@@ -637,7 +945,43 @@ class Player implements vscode.Disposable {
       muted: this.muted,
       book: this.currentBook(),
       builtinBooks: BUILTIN_BOOKS,
+      // 每日任务未开启时为 null，面板不显示播放范围切换
+      daily: this.daily.enabled
+        ? {
+            active: this.source === 'daily',
+            reason: reason ?? null,
+            done: counts.newDone + counts.reviewDone,
+            total: counts.newTotal + counts.reviewTotal,
+          }
+        : null,
     });
+  }
+
+  /** 状态栏任务项：$(checklist) 8/20，全部完成后显示「今日完成」。老板键隐藏时一起隐藏 */
+  private renderTask() {
+    const item = this.taskStatus;
+    if (!this.daily.enabled || !this.visible) {
+      item.hide();
+      return;
+    }
+    const reason = this.daily.unavailableReason();
+    if (reason) {
+      item.text = '$(checklist) 每日任务';
+      item.tooltip = reason;
+      item.command = 'codevocab.showDaily';
+      item.show();
+      return;
+    }
+    const c = this.daily.counts();
+    const done = c.newDone + c.reviewDone;
+    const total = c.newTotal + c.reviewTotal;
+    item.text = total > 0 && done >= total ? '$(pass) 今日完成' : `$(checklist) ${done}/${total}`;
+    // 点击打开今日任务列表，列表第一项是「开始听写」；直接听写用 Ctrl+Alt+D
+    item.command = 'codevocab.showDaily';
+    item.tooltip =
+      `今日任务：新词 ${c.newDone}/${c.newTotal}，复习 ${c.reviewDone}/${c.reviewTotal}\n` +
+      '点击查看今日任务 · Ctrl+Alt+D 开始听写';
+    item.show();
   }
 }
 
@@ -648,18 +992,6 @@ class Player implements vscode.Disposable {
 /** 朗读口音：codevocab.accent，只接受 en-US / en-GB */
 function accent(cfg: vscode.WorkspaceConfiguration): 'en-US' | 'en-GB' {
   return cfg.get<string>('accent', 'en-US') === 'en-GB' ? 'en-GB' : 'en-US';
-}
-
-/** 音标显示文本：两种都有时写成「英 /…/ 美 /…/」，只有一种时直接显示（只有美式时标上“美”） */
-function formatPhonetic(w: Word): string {
-  const { phonetic: gb, phonetic_us: us } = w;
-  if (gb && us && gb !== us) {
-    return `英 ${gb} 美 ${us}`;
-  }
-  if (gb) {
-    return gb;
-  }
-  return us ? `美 ${us}` : '';
 }
 
 /** 把 "500"、"#500"、"50%" 解析成单词下标（从 0 开始），不是位置就返回 undefined */
@@ -675,6 +1007,59 @@ function parsePosition(value: string, total: number): number | undefined {
     return n >= 1 && n <= total ? n - 1 : undefined;
   }
   return undefined;
+}
+
+/** 当前播放的单词本 id：内置的返回词库 id，自定义的返回 `custom:<文件名>` */
+function currentBookId(cfg: vscode.WorkspaceConfiguration): string {
+  const custom = cfg.get<string>('wordbookPath', '').trim();
+  return custom ? customBookId(custom) : normalizeBuiltinBook(cfg.get<string>('builtinWordbook', DEFAULT_BOOK));
+}
+
+/** 升级上来的老用户：globalState 里已经有 0.3.0 及之前写入的 key */
+function isOldUser(ctx: vscode.ExtensionContext): boolean {
+  return ctx.globalState
+    .keys()
+    .some((k) => k.startsWith('codevocab.progress:') || k === 'codevocab.visible' || k === 'codevocab.muted');
+}
+
+/** 开启 / 关闭每日任务。关闭后相关命令和面板切换都会隐藏，所以这个命令始终显示在命令面板里 */
+function toggleDaily() {
+  return setDailyEnabled(!vscode.workspace.getConfiguration('codevocab').get<boolean>('daily.enabled', true));
+}
+
+async function setDailyEnabled(enable: boolean) {
+  const cfg = vscode.workspace.getConfiguration('codevocab');
+  await cfg.update('daily.enabled', enable, vscode.ConfigurationTarget.Global);
+  vscode.window.setStatusBarMessage(
+    enable ? 'CodeVocab：已开启每日任务' : 'CodeVocab：已关闭每日任务，可以用同一个命令重新开启',
+    4000,
+  );
+}
+
+/** 老用户升级后第一次启动时，介绍每日任务，可以一键关闭。每个用户只提示一次 */
+async function introduceDaily(ctx: vscode.ExtensionContext, oldUser: boolean, player: Player) {
+  if (ctx.globalState.get(DAILY_INTRO_KEY)) {
+    return;
+  }
+  await ctx.globalState.update(DAILY_INTRO_KEY, true);
+  const cfg = vscode.workspace.getConfiguration('codevocab');
+  if (!oldUser || !cfg.get<boolean>('daily.enabled', true)) {
+    return;
+  }
+  const choice = await vscode.window.showInformationMessage(
+    'CodeVocab 新增「每日任务」：每天从单词本里抽一批新词，加上到期要复习的词，播放时只在这些词里循环。' +
+      '可以随时在发音面板里切回整本单词本。',
+    '查看今日任务',
+    '关闭每日任务',
+  );
+  if (choice === '查看今日任务') {
+    await player.showDaily();
+  } else if (choice === '关闭每日任务') {
+    await cfg.update('daily.enabled', false, vscode.ConfigurationTarget.Global);
+    vscode.window.showInformationMessage(
+      'CodeVocab：已关闭每日任务。以后想用，点发音面板里的「开启每日任务」，或运行命令「CodeVocab: 开启 / 关闭每日任务」。',
+    );
+  }
 }
 
 /** 把 0.3.0 及之前按词库文件路径存的进度，迁移到按内置词库 id 存的新 key */
@@ -700,45 +1085,4 @@ function resolvePath(p: string): string {
     }
   }
   return p;
-}
-
-/**
- * 支持两种格式：
- * - JSON：[{ "word": "abandon", "phonetic": "/əˈbændən/", "phonetic_us": "/əˈbændən/", "pos": "v.", "meaning": "放弃" }]
- *   phonetic 是英式音标（不区分英美时也写在这里），phonetic_us 是美式音标，都可以省略；
- *   还可以有 detail（完整中文释义）、definition_en（英文释义）、speak（朗读文本），多行用 \n 分隔
- * - CSV / TSV / TXT：每行「单词,词性,释义」或「单词,释义」，# 开头的行是注释
- */
-function parseWordbook(file: string): Word[] {
-  const text = fs.readFileSync(file, 'utf8').replace(/^﻿/, '');
-  let raw: Partial<Word>[];
-  if (file.toLowerCase().endsWith('.json')) {
-    const data = JSON.parse(text);
-    if (!Array.isArray(data)) {
-      throw new Error('JSON 单词本必须是一个数组');
-    }
-    raw = data;
-  } else {
-    raw = text
-      .split(/\r?\n/)
-      .map((line) => line.trim())
-      .filter((line) => line && !line.startsWith('#'))
-      .map((line) => {
-        const sep = line.includes('\t') ? '\t' : ',';
-        const [word, second = '', ...rest] = line.split(sep);
-        return rest.length ? { word, pos: second, meaning: rest.join(sep) } : { word, meaning: second };
-      });
-  }
-  return raw
-    .filter((w) => w && typeof w.word === 'string' && w.word.trim())
-    .map((w) => ({
-      word: String(w.word).trim(),
-      phonetic: w.phonetic ? String(w.phonetic).trim() : undefined,
-      phonetic_us: w.phonetic_us ? String(w.phonetic_us).trim() : undefined,
-      pos: w.pos ? String(w.pos).trim() : undefined,
-      meaning: String(w.meaning ?? '').trim(),
-      detail: w.detail ? String(w.detail).trim() : undefined,
-      definition_en: w.definition_en ? String(w.definition_en).trim() : undefined,
-      speak: w.speak ? String(w.speak).trim() : undefined,
-    }));
 }

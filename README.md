@@ -5,7 +5,7 @@
 <h1 align="center">CodeVocab · 码上背单词</h1>
 
 <p align="center">
-  写代码的时候顺便背单词：后台朗读单词和中文释义，状态栏同步显示词性和意思。<br>
+  写代码的时候顺便背单词：后台朗读单词和中文释义，状态栏同步显示词性和意思；每天一组听写，按遗忘曲线安排复习。<br>
   专为程序员准备了编程词汇和易读错词，也内置商务英语和四六级、考研、雅思、托福、GRE 等考试词库。
 </p>
 
@@ -29,6 +29,13 @@
 - 📌 **状态栏同步显示**：读到哪个词，底部状态栏就显示哪个词的词性和释义；鼠标悬停可以看到英式、美式两种音标、完整释义和英文释义。
 - 🔇 **静音模式**：不方便出声的时候，单词照常在状态栏轮播。
 - 🙈 **一键隐藏**：开会、共享屏幕时，一个快捷键把状态栏上的单词藏起来。
+
+**学和练**
+
+- 📅 **每日任务**：每天抽一批新词，加上到期要复习的词，后台只在这些词里循环播放。
+- ✍️ **听写**：听音写词，写错逐字母标出差异，结果用编译日志的样式显示。全程可以只用键盘。
+- 🧠 **按遗忘曲线复习**：用 FSRS 算法根据你的作答安排每个词的下次复习时间。
+- 📋 **复习列表**：查看每个词的记忆程度，挑出易错词再听写一遍；学习记录可以导出和导入。
 
 **词库**
 
@@ -67,6 +74,27 @@
 
 面板收起后，朗读和状态栏轮播会照常进行。
 
+## 📝 每日任务和听写
+
+**每日任务**默认开启：每天从当前单词本里抽 20 个新词，加上到期要复习的词，后台播放时只在这些词里循环。状态栏上的 `已听写 / 总数` 就是今天的进度，点它可以看到今天的每个词。同一天重启 VS Code 抽到的还是同一批，凌晨 4 点换新的一天。
+
+发音面板上可以在「今日任务」和「整本单词本」之间切换，两种范围各自记住播放进度。不想要每日任务，运行命令 `CodeVocab: 开启 / 关闭每日任务` 即可，插件会回到只播放整本单词本的方式。
+
+**听写**：按 `Ctrl+Alt+D` 开始，会在编辑器里打开「CodeVocab 学习中心」，每组 10 个词，大约 3–5 分钟：
+
+- 听发音写出单词，按 `Enter` 提交。写错一次可以再改；`Ctrl+H` 给提示，`Ctrl+Space` 重播，`Esc` 退出（已答的题照样记录）。
+- 写错时逐字母标出多写和漏写的部分，答错的词在这一组结尾再考一次。
+- 系统里没有英文语音或者开着静音时，改为看中文写英文，页面上会说明原因。
+- 听写期间后台播放自动暂停，结束后恢复。
+
+每组结束后，结果用编译日志的样式显示：写错是 error，用了提示或改过一次是 warning。点「重新编译」可以把错词再练一遍。
+
+**复习安排**：每个词答完后会自动评分（忘记 / 困难 / 良好 / 简单），再用 [FSRS](https://github.com/open-spaced-repetition/ts-fsrs) 算法算出下次复习的日期。到期的词会自动进入之后的今日任务。
+
+**复习列表**：在学习中心（`Ctrl+Alt+L`）或今日任务列表里打开。可以看到每个听写过的词的记忆程度、下次复习时间、复习次数和遗忘次数，能排序、筛选（已到期 / 易错词 / 单词本）和搜索。勾选几个词就能直接听写，结果和平时一样计入复习安排，没到期的词也可以提前复习。
+
+**导出和导入**：命令 `CodeVocab: 导出学习记录…` 把复习记录和作答记录存成一个 JSON 文件，换电脑后用 `CodeVocab: 导入学习记录…` 导入。同一个词两边都有记录时，保留较新的那条。
+
 ## ⌨️ 快捷键
 
 | 功能 | Windows / Linux | macOS |
@@ -77,6 +105,8 @@
 | 上一个单词 | `Ctrl+Alt+[` | `Cmd+Alt+[` |
 | 下一个单词 | `Ctrl+Alt+]` | `Cmd+Alt+]` |
 | 跳转到单词 | `Ctrl+Alt+G` | `Cmd+Alt+G` |
+| 开始听写 | `Ctrl+Alt+D` | `Cmd+Alt+D` |
+| 打开学习中心 | `Ctrl+Alt+L` | `Cmd+Alt+L` |
 
 点击状态栏上的单词也可以播放或暂停。所有快捷键都可以在「键盘快捷方式」（`Ctrl+K Ctrl+S`）中搜索 `codevocab` 修改。
 
@@ -214,6 +244,17 @@ hello,你好
 | `codevocab.rate` | `0.9` | 朗读语速，1 为正常速度 |
 | `codevocab.maxMeaningLength` | `30` | 状态栏里释义最多显示多少个字符 |
 | `codevocab.showPhonetic` | `false` | 在状态栏中显示音标（英式和美式） |
+| `codevocab.daily.enabled` | `true` | 开启每日任务 |
+| `codevocab.daily.wordbook` | 空 | 每日新词从哪本单词本里抽，空表示跟随当前播放的单词本 |
+| `codevocab.daily.newWords` | `20` | 每天的新词数，0 表示只复习 |
+| `codevocab.daily.maxReviews` | `100` | 每天最多复习多少个词，超出的顺延到第二天 |
+| `codevocab.daily.maxTotal` | `120` | 每天新词和复习词的总数上限 |
+| `codevocab.daily.order` | `random` | 新词的抽取方式：`random` 随机，`sequential` 按顺序 |
+| `codevocab.daily.dayStartHour` | `4` | 每天几点换新的一天（本地时间） |
+| `codevocab.review.targetRetention` | `0.9` | 希望记住的比例（0.8–0.95），越高复习越频繁 |
+| `codevocab.dictation.batchSize` | `10` | 每组听写多少个词 |
+
+每日任务的设置当天修改，第二天生效；也可以运行 `CodeVocab: 重新生成今日任务` 立即生效。
 
 ## ❓ 常见问题
 
@@ -224,11 +265,20 @@ hello,你好
 - **macOS**：系统设置 → 辅助功能 → 朗读内容 → 系统声音 → 管理声音
 - **Linux**：取决于发行版和桌面环境，部分系统没有可用的语音
 
+**英文单词读起来带中文口音，或者听写时显示“系统里没有找到英文语音”？**
+中文版 Windows 往往只装了中文语音，这时英文单词会被中文语音代读。发音面板里的英文语音会显示“未找到”，学习中心的听写会改成「看中文写英文」。安装英文语音的步骤：
+
+1. 打开 Windows 设置 → 时间和语言 → 语音。
+2. 在「管理语音」里点「添加语音」，搜索 English，勾选「英语（美国）」后安装。想用英音的话再装「英语（英国）」。
+3. 安装完成后，**完全关闭 VS Code 再重新打开**。只重新加载窗口不行，语音列表要在 VS Code 启动时才会重新读取。
+
+注意：Windows 里还有一组旧式的“桌面”语音（比如 Microsoft Zira Desktop），只能被一部分老程序使用，VS Code 读不到。所以即使系统里装着它们，也要按上面的步骤再装一次。
+
 **提示“发音被拦截”？**
 点击发音面板里的「播放」按钮即可。
 
 **音标是英式还是美式？朗读是什么口音？**
-音标两种都显示：「英 /…/」来自 ECDICT，「美 /…/」来自 CMUdict。朗读默认用美音，点发音面板里的「口音」按钮可以在美音和英音之间切换（对应设置 `codevocab.accent`）。改成英音需要系统里装有英式英语语音（Windows 一般自带 Hazel，没有的话按上一条的方法添加“英语（英国）”语音）；找不到时会用其他英语语音代替，发音面板里会提示。
+音标两种都显示：「英 /…/」来自 ECDICT，「美 /…/」来自 CMUdict。朗读默认用美音，点发音面板里的「口音」按钮可以在美音和英音之间切换（对应设置 `codevocab.accent`）。改成英音需要系统里装有英式英语语音（英文版 Windows 一般自带，中文版需要按上面的方法添加“英语（英国）”语音）；找不到时会用其他英语语音代替，发音面板里会提示。
 
 **声音听起来比较机械？**
 CodeVocab 使用的是操作系统自带的语音，音质取决于系统。Windows 11 和 macOS 上的“自然”或“增强”语音效果会好很多，可以在系统设置里下载。
@@ -243,7 +293,10 @@ CodeVocab 使用的是操作系统自带的语音，音质取决于系统。Wind
 按 `Ctrl+Alt+M` 打开静音，单词照常在状态栏轮播。如果只想听英文不听中文，关掉 `codevocab.speakMeaning`。
 
 **会上传我的数据吗？**
-不会。CodeVocab 不联网，不收集任何数据。播放进度只保存在本机的 VS Code 里。
+不会。CodeVocab 不联网，不收集任何数据。播放进度和作答记录只保存在本机。复习记录保存在 VS Code 里，如果你开了 VS Code 自带的「设置同步」（Settings Sync），它会随你的账号同步到其他电脑；没开的话可以用「导出学习记录」手动迁移。
+
+**今日任务的词太多或太少？**
+调整 `codevocab.daily.newWords`（每天的新词数）和 `codevocab.daily.maxTotal`（每天总数上限），然后运行 `CodeVocab: 重新生成今日任务`。今天的新词听完了还想学，可以在今日任务列表里选「再来 10 个新词」。
 
 ## 🤝 参与贡献
 
@@ -281,6 +334,7 @@ CodeVocab 使用的是操作系统自带的语音，音质取决于系统。Wind
 - **More word lists**: business English (~500 words) and exam lists for CET-4, CET-6, Kaoyan, IELTS, TOEFL, GRE, Gaokao and Zhongkao, generated from [ECDICT](https://github.com/skywind3000/ECDICT). Custom JSON / CSV word lists are supported too.
 - **British and American**: every word shows both British (ECDICT) and American ([CMUdict](https://github.com/cmusphinx/cmudict)) IPA; choose a US or UK voice with `codevocab.accent`.
 - **Stays out of your way**: mute mode, one-key hide, jump to any word, and a panel with mouse controls.
+- **Daily task and dictation**: each day picks a batch of new words plus the words due for review. Short dictation rounds (listen and type) are graded automatically and scheduled with [FSRS](https://github.com/open-spaced-repetition/ts-fsrs). A review list shows how well you know each word, and your study records can be exported and imported.
 - **Private and offline**: speech uses your operating system's built-in voices; no network access and no data collection.
 
-Shortcuts: `Ctrl+Alt+P` play/pause · `Ctrl+Alt+M` mute · `Ctrl+Alt+H` show/hide · `Ctrl+Alt+[` / `]` previous/next · `Ctrl+Alt+G` jump to word.
+Shortcuts: `Ctrl+Alt+P` play/pause · `Ctrl+Alt+M` mute · `Ctrl+Alt+H` show/hide · `Ctrl+Alt+[` / `]` previous/next · `Ctrl+Alt+G` jump to word · `Ctrl+Alt+D` start dictation · `Ctrl+Alt+L` study center.
