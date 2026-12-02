@@ -20,9 +20,10 @@ import {
   remaining,
   saveDaily,
   seededRandom,
+  shouldRemind,
 } from '../src/srs/daily';
 import { CardRecord, FLAG_EXCLUDED, Memento } from '../src/srs/store';
-import { isDictationBook } from '../src/wordbook';
+import { isChoiceOnlyBook, misreadNote } from '../src/wordbook';
 
 /** 本地时间，测试结果和运行环境的时区无关 */
 const local = (y: number, m: number, d: number, h = 0, min = 0) => new Date(y, m - 1, d, h, min).getTime();
@@ -61,8 +62,8 @@ test('同一天重新生成，结果完全一样', () => {
   const a = generateDaily(input());
   const b = generateDaily(input({ now: local(2026, 12, 2, 3) }));
   assert.deepEqual(a, b);
-  assert.equal(a.newWords.length, 20);
-  assert.equal(new Set(a.newWords).size, 20);
+  assert.equal(a.newWords.length, 10);
+  assert.equal(new Set(a.newWords).size, 10);
 });
 
 test('换一天或换词库，抽到的新词不一样', () => {
@@ -98,11 +99,11 @@ test('复习词：今天结束前到期的都算，按保持率从低到高，�
 test('配比：复习多时少给新词，复习超过上限时顺延', () => {
   const cards = Array.from({ length: 150 }, (_, i): [string, CardRecord] => [`old${i}`, card({ stability: i })]);
   const plan = generateDaily(input({ cards }));
-  assert.equal(plan.reviewWords.length, 100);
-  assert.equal(plan.newWords.length, 20);
-  const tight = generateDaily(input({ cards, settings: { ...DEFAULT_DAILY_SETTINGS, maxTotal: 110 } }));
-  assert.equal(tight.newWords.length, 10);
-  const none = generateDaily(input({ cards, settings: { ...DEFAULT_DAILY_SETTINGS, maxTotal: 90 } }));
+  assert.equal(plan.reviewWords.length, 30);
+  assert.equal(plan.newWords.length, 10);
+  const tight = generateDaily(input({ cards, settings: { ...DEFAULT_DAILY_SETTINGS, maxTotal: 35 } }));
+  assert.equal(tight.newWords.length, 5);
+  const none = generateDaily(input({ cards, settings: { ...DEFAULT_DAILY_SETTINGS, maxTotal: 25 } }));
   assert.equal(none.newWords.length, 0);
   assert.equal(generateDaily(input({ settings: { ...DEFAULT_DAILY_SETTINGS, newWords: 0 } })).newWords.length, 0);
 });
@@ -114,9 +115,9 @@ test('词库里的词不够时，有多少给多少', () => {
 test('再来 N 个：追加不重复的新词，可以复现', () => {
   const plan = generateDaily(input());
   const more = appendNewWords(plan, BOOK, new Map(), 10, 'random');
-  assert.equal(more.newWords.length, 30);
-  assert.equal(new Set(more.newWords).size, 30);
-  assert.deepEqual(more.newWords.slice(0, 20), plan.newWords);
+  assert.equal(more.newWords.length, 20);
+  assert.equal(new Set(more.newWords).size, 20);
+  assert.deepEqual(more.newWords.slice(0, 10), plan.newWords);
   assert.deepEqual(appendNewWords(plan, BOOK, new Map(), 10, 'random'), more);
 });
 
@@ -202,8 +203,24 @@ test('种子随机：同一个种子序列相同，分布大致均匀', () => {
   assert.ok(buckets.every((n) => n > 850 && n < 1150), buckets.join(','));
 });
 
-test('程序员易读错词只能播放，不能听写', () => {
-  assert.equal(isDictationBook('mispronounced'), false);
-  assert.equal(isDictationBook('cet4'), true);
-  assert.equal(isDictationBook('custom:my.json'), true);
+test('复习提醒：开着提醒、今天有没听写的复习词、今天还没提醒过，才提醒', () => {
+  const base = { enabled: true, planDate: '2026-12-02', lastDate: '2026-12-01', reviewsLeft: 3 };
+  assert.equal(shouldRemind(base), true);
+  assert.equal(shouldRemind({ ...base, lastDate: undefined }), true);
+  assert.equal(shouldRemind({ ...base, enabled: false }), false);
+  assert.equal(shouldRemind({ ...base, lastDate: '2026-12-02' }), false);
+  assert.equal(shouldRemind({ ...base, reviewsLeft: 0 }), false);
+  assert.equal(shouldRemind({ ...base, planDate: undefined }), false);
+});
+
+test('程序员易读错词只出听音选义；答完后显示的误读说明取自 ⚠ 开头的行', () => {
+  assert.equal(isChoiceOnlyBook('mispronounced'), true);
+  assert.equal(isChoiceOnlyBook('cet4'), false);
+  assert.equal(isChoiceOnlyBook('custom:my.json'), false);
+  assert.equal(
+    misreadNote({ word: 'GNU', meaning: '自由软件项目', detail: '【读音】n. 自由软件项目\n⚠ 常见误读：读作一个音节 /ɡnuː/' }),
+    '读作一个音节 /ɡnuː/',
+  );
+  assert.equal(misreadNote({ word: 'cache', meaning: '缓存', detail: '【计算机】缓存' }), undefined);
+  assert.equal(misreadNote({ word: 'cache', meaning: '缓存' }), undefined);
 });

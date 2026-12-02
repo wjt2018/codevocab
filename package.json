@@ -2,7 +2,7 @@
   "name": "codevocab",
   "displayName": "CodeVocab · 码上背单词",
   "description": "写代码时在后台朗读单词和中文释义，状态栏同步显示词性和意思；每天一组听写，按遗忘曲线安排复习。内置程序员词汇、程序员易读错词、商务英语，以及四六级、考研、雅思、托福、GRE 词库。Listen to vocabulary while you code.",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "publisher": "Miaoo",
   "license": "MIT",
   "icon": "images/icon.png",
@@ -313,6 +313,7 @@
             "",
             "programmer",
             "business",
+            "mispronounced",
             "cet4",
             "cet6",
             "kaoyan",
@@ -326,6 +327,7 @@
             "跟随当前播放的单词本",
             "程序员词汇",
             "商务英语",
+            "程序员易读错词",
             "大学英语四级",
             "大学英语六级",
             "考研",
@@ -335,24 +337,24 @@
             "高考",
             "中考"
           ],
-          "markdownDescription": "每日新词从哪本单词本里抽。默认跟随当前播放的单词本（包括自定义单词本）。「程序员易读错词」只能播放，不能用作每日任务。当天修改，第二天生效。"
+          "markdownDescription": "每日新词从哪本单词本里抽。默认跟随当前播放的单词本（包括自定义单词本）。「程序员易读错词」只出听音选义，不考拼写。当天修改，第二天生效。"
         },
         "codevocab.daily.newWords": {
           "type": "number",
-          "default": 20,
+          "default": 10,
           "minimum": 0,
           "maximum": 200,
           "markdownDescription": "每天的新词数。0 表示只复习。当天修改，第二天生效。"
         },
         "codevocab.daily.maxReviews": {
           "type": "number",
-          "default": 100,
+          "default": 30,
           "minimum": 0,
           "markdownDescription": "每天最多复习多少个词，超出的顺延到第二天。"
         },
         "codevocab.daily.maxTotal": {
           "type": "number",
-          "default": 120,
+          "default": 40,
           "minimum": 1,
           "markdownDescription": "每天新词和复习词的总数上限。复习的词多时，新词会自动减少。"
         },
@@ -382,6 +384,11 @@
           "minimum": 0.8,
           "maximum": 0.95,
           "markdownDescription": "复习时希望记住的比例（FSRS 的目标保持率），0.8–0.95。越高复习越频繁。"
+        },
+        "codevocab.review.reminder": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "每天第一次打开 VS Code 时，如果有到期要复习的词，弹一个通知提醒。一天只提醒一次。"
         },
         "codevocab.dictation.batchSize": {
           "type": "number",
@@ -437,11 +444,6 @@
         {
           "command": "codevocab.enableDaily",
           "when": "view == codevocab.player && !config.codevocab.daily.enabled",
-          "group": "navigation"
-        },
-        {
-          "command": "codevocab.showDaily",
-          "when": "view == codevocab.player && config.codevocab.daily.enabled",
           "group": "navigation"
         },
         {

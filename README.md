@@ -76,22 +76,23 @@
 
 ## 📝 每日任务和听写
 
-**每日任务**默认开启：每天从当前单词本里抽 20 个新词，加上到期要复习的词，后台播放时只在这些词里循环。状态栏上的 `已听写 / 总数` 就是今天的进度，点它可以看到今天的每个词。同一天重启 VS Code 抽到的还是同一批，凌晨 4 点换新的一天。
+**每日任务**默认开启：每天从当前单词本里抽 10 个新词，加上到期要复习的词，后台播放时只在这些词里循环。状态栏上的 `已听写 / 总数` 就是今天的进度，点它打开「CodeVocab 学习中心」：今天的每个词、开始听写、复习列表、重新生成和每日任务设置都在这里。点单词旁边的 ▶ 可以从这个词开始播放。习惯用键盘的话，命令 `CodeVocab: 今日任务…` 会弹出一个列表，能做同样的事。同一天重启 VS Code 抽到的还是同一批，凌晨 4 点换新的一天。
 
 发音面板上可以在「今日任务」和「整本单词本」之间切换，两种范围各自记住播放进度。不想要每日任务，运行命令 `CodeVocab: 开启 / 关闭每日任务` 即可，插件会回到只播放整本单词本的方式。
 
 **听写**：按 `Ctrl+Alt+D` 开始，会在编辑器里打开「CodeVocab 学习中心」，每组 10 个词，大约 3–5 分钟：
 
-- 听发音写出单词，按 `Enter` 提交。写错一次可以再改；`Ctrl+H` 给提示，`Ctrl+Space` 重播，`Esc` 退出（已答的题照样记录）。
+- 第一次学的新词先做听音选义：听发音，从四个中文释义里选一个，按 `1`–`4` 或点选项作答。先认得，以后复习时再考拼写；选错的词下次复习还出听音选义，选对一次后才考拼写。
+- 复习的词听发音写出单词，按 `Enter` 提交。写错一次可以再改；`Ctrl+H` 给提示，`Ctrl+Space` 重播，`Esc` 退出（已答的题照样记录）。
 - 写错时逐字母标出多写和漏写的部分，答错的词在这一组结尾再考一次。
-- 系统里没有英文语音或者开着静音时，改为看中文写英文，页面上会说明原因。
+- 系统里没有英文语音或者开着静音时，改为看中文写英文（选择题改为看英文选中文），页面上会说明原因。
 - 听写期间后台播放自动暂停，结束后恢复。
 
 每组结束后，结果用编译日志的样式显示：写错是 error，用了提示或改过一次是 warning。点「重新编译」可以把错词再练一遍。
 
-**复习安排**：每个词答完后会自动评分（忘记 / 困难 / 良好 / 简单），再用 [FSRS](https://github.com/open-spaced-repetition/ts-fsrs) 算法算出下次复习的日期。到期的词会自动进入之后的今日任务。
+**复习安排**：每个词答完后会自动评分（忘记 / 困难 / 良好 / 简单），再用 [FSRS](https://github.com/open-spaced-repetition/ts-fsrs) 算法算出下次复习的日期。到期的词会自动进入之后的今日任务。每天第一次打开 VS Code 时，如果有到期的词，会弹一个通知提醒，点「开始听写」直接开始；不想要可以点「不再提醒」。
 
-**复习列表**：在学习中心（`Ctrl+Alt+L`）或今日任务列表里打开。可以看到每个听写过的词的记忆程度、下次复习时间、复习次数和遗忘次数，能排序、筛选（已到期 / 易错词 / 单词本）和搜索。勾选几个词就能直接听写，结果和平时一样计入复习安排，没到期的词也可以提前复习。
+**复习列表**：学习中心（`Ctrl+Alt+L`）顶部的「复习列表」标签。可以看到每个听写过的词的记忆程度、下次复习时间、复习次数和遗忘次数，能排序、筛选（已到期 / 易错词 / 单词本）和搜索。勾选几个词就能直接听写，结果和平时一样计入复习安排，没到期的词也可以提前复习。
 
 **导出和导入**：命令 `CodeVocab: 导出学习记录…` 把复习记录和作答记录存成一个 JSON 文件，换电脑后用 `CodeVocab: 导入学习记录…` 导入。同一个词两边都有记录时，保留较新的那条。
 
@@ -170,6 +171,7 @@ Linux  /ˈlɪnəks/
 - 系统语音直接读 Nginx、C#、Qt 这类词容易读错，所以这些词会改为朗读 `engine x`、`C sharp`、`cute`。
 - 每个词都人工标注了英式和美式两种音标，router（英 /ˈruːtə/，美 /ˈraʊtɚ/）这类英美读法不同的词可以对照着看。
 - 建议打开设置 `codevocab.showPhonetic`，在状态栏直接显示音标。
+- 可以用作每日任务单词本。这本词库的重点是读对，不是拼写，所以听写时只出听音选义：听正确的发音，选出它的意思，答完后显示常见误读。
 
 ### 💼 商务英语
 
@@ -246,12 +248,13 @@ hello,你好
 | `codevocab.showPhonetic` | `false` | 在状态栏中显示音标（英式和美式） |
 | `codevocab.daily.enabled` | `true` | 开启每日任务 |
 | `codevocab.daily.wordbook` | 空 | 每日新词从哪本单词本里抽，空表示跟随当前播放的单词本 |
-| `codevocab.daily.newWords` | `20` | 每天的新词数，0 表示只复习 |
-| `codevocab.daily.maxReviews` | `100` | 每天最多复习多少个词，超出的顺延到第二天 |
-| `codevocab.daily.maxTotal` | `120` | 每天新词和复习词的总数上限 |
+| `codevocab.daily.newWords` | `10` | 每天的新词数，0 表示只复习 |
+| `codevocab.daily.maxReviews` | `30` | 每天最多复习多少个词，超出的顺延到第二天 |
+| `codevocab.daily.maxTotal` | `40` | 每天新词和复习词的总数上限 |
 | `codevocab.daily.order` | `random` | 新词的抽取方式：`random` 随机，`sequential` 按顺序 |
 | `codevocab.daily.dayStartHour` | `4` | 每天几点换新的一天（本地时间） |
 | `codevocab.review.targetRetention` | `0.9` | 希望记住的比例（0.8–0.95），越高复习越频繁 |
+| `codevocab.review.reminder` | `true` | 每天第一次打开 VS Code 时，如果有到期要复习的词，弹通知提醒（一天一次） |
 | `codevocab.dictation.batchSize` | `10` | 每组听写多少个词 |
 
 每日任务的设置当天修改，第二天生效；也可以运行 `CodeVocab: 重新生成今日任务` 立即生效。
@@ -292,11 +295,14 @@ CodeVocab 使用的是操作系统自带的语音，音质取决于系统。Wind
 **想只看不听？**
 按 `Ctrl+Alt+M` 打开静音，单词照常在状态栏轮播。如果只想听英文不听中文，关掉 `codevocab.speakMeaning`。
 
+**装了插件后，某些字母或符号打不出来？**
+Windows 把 AltGr 键当作 `Ctrl+Alt`。如果你用波兰语、德语、捷克语、克罗地亚语、美式国际等需要 AltGr 打字的键盘布局，CodeVocab 的 `Ctrl+Alt+字母` 快捷键可能会拦住这些字符，比如波兰语的 ł（`AltGr+L`）、德语的 µ（`AltGr+M`）。打开「键盘快捷方式」（`Ctrl+K Ctrl+S`），搜索 `codevocab`，把冲突的快捷键删掉或改成别的组合即可。中文、美式英语键盘不受影响。
+
 **会上传我的数据吗？**
 不会。CodeVocab 不联网，不收集任何数据。播放进度和作答记录只保存在本机。复习记录保存在 VS Code 里，如果你开了 VS Code 自带的「设置同步」（Settings Sync），它会随你的账号同步到其他电脑；没开的话可以用「导出学习记录」手动迁移。
 
 **今日任务的词太多或太少？**
-调整 `codevocab.daily.newWords`（每天的新词数）和 `codevocab.daily.maxTotal`（每天总数上限），然后运行 `CodeVocab: 重新生成今日任务`。今天的新词听完了还想学，可以在今日任务列表里选「再来 10 个新词」。
+调整 `codevocab.daily.newWords`（每天的新词数）和 `codevocab.daily.maxTotal`（每天总数上限），然后运行 `CodeVocab: 重新生成今日任务`。也可以直接点学习中心里的「重新生成今日任务」「每日任务设置」。今天的任务都听写完了还想学，点学习中心里的「再来 10 个新词」。
 
 ## 🤝 参与贡献
 
@@ -337,4 +343,4 @@ CodeVocab 使用的是操作系统自带的语音，音质取决于系统。Wind
 - **Daily task and dictation**: each day picks a batch of new words plus the words due for review. Short dictation rounds (listen and type) are graded automatically and scheduled with [FSRS](https://github.com/open-spaced-repetition/ts-fsrs). A review list shows how well you know each word, and your study records can be exported and imported.
 - **Private and offline**: speech uses your operating system's built-in voices; no network access and no data collection.
 
-Shortcuts: `Ctrl+Alt+P` play/pause · `Ctrl+Alt+M` mute · `Ctrl+Alt+H` show/hide · `Ctrl+Alt+[` / `]` previous/next · `Ctrl+Alt+G` jump to word · `Ctrl+Alt+D` start dictation · `Ctrl+Alt+L` study center.
+Shortcuts: `Ctrl+Alt+P` play/pause · `Ctrl+Alt+M` mute · `Ctrl+Alt+H` show/hide · `Ctrl+Alt+[` / `]` previous/next · `Ctrl+Alt+G` jump to word · `Ctrl+Alt+D` start dictation · `Ctrl+Alt+L` study center. On Windows, AltGr acts as `Ctrl+Alt`; if a shortcut blocks a character on your keyboard layout (e.g. Polish ł), remove or rebind it in Keyboard Shortcuts.

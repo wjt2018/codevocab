@@ -34,9 +34,9 @@ export interface DailySettings {
 }
 
 export const DEFAULT_DAILY_SETTINGS: DailySettings = {
-  newWords: 20,
-  maxReviews: 100,
-  maxTotal: 120,
+  newWords: 10,
+  maxReviews: 30,
+  maxTotal: 40,
   order: 'random',
   dayStartHour: 4,
 };
@@ -287,4 +287,24 @@ function sample<T>(items: readonly T[], count: number, random: () => number): T[
     [a[i], a[j]] = [a[j], a[i]];
   }
   return a.slice(0, n);
+}
+
+// ---------------------------------------------------------------------------
+// 复习提醒
+// ---------------------------------------------------------------------------
+
+export interface ReminderInput {
+  /** codevocab.review.reminder */
+  enabled: boolean;
+  /** 今日计划的日期；每日任务未开启或不可用时为 undefined */
+  planDate: string | undefined;
+  /** 上次提醒的日期 */
+  lastDate: string | undefined;
+  /** 今天还没听写的复习词数 */
+  reviewsLeft: number;
+}
+
+/** 要不要提醒：开着提醒、今天有没听写的复习词、今天还没提醒过 */
+export function shouldRemind(input: ReminderInput): boolean {
+  return input.enabled && !!input.planDate && input.reviewsLeft > 0 && input.lastDate !== input.planDate;
 }

@@ -38,12 +38,26 @@ export const BUILTIN_BOOKS: Record<string, string> = {
   zhongkao: '中考',
 };
 
-/** 只能播放的单词本：不能选作每日任务单词本，不进听写，不生成复习卡片 */
-export const PLAY_ONLY_BOOKS: ReadonlySet<string> = new Set(['mispronounced']);
+/** 只出听音选义、不出拼写题的单词本：重点是认得和读对，不是拼写 */
+export const CHOICE_ONLY_BOOKS: ReadonlySet<string> = new Set(['mispronounced']);
 
-/** 这本单词本能不能用来听写和生成复习卡片（自定义单词本可以） */
-export function isDictationBook(id: string): boolean {
-  return !PLAY_ONLY_BOOKS.has(id);
+/** 这本单词本里的词是不是只出听音选义 */
+export function isChoiceOnlyBook(id: string): boolean {
+  return CHOICE_ONLY_BOOKS.has(id);
+}
+
+/**
+ * 词条里的常见误读说明：完整释义（detail）中以 ⚠ 开头的行，去掉「⚠ 常见误读：」前缀。
+ * 「程序员易读错词」的听音选义答完后显示。没有时返回 undefined。
+ */
+export function misreadNote(w: Word): string | undefined {
+  const lines = (w.detail ?? '')
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line.startsWith('⚠'))
+    .map((line) => line.replace(/^⚠\s*(常见误读[：:]\s*)?/, '').trim())
+    .filter(Boolean);
+  return lines.length ? lines.join('\n') : undefined;
 }
 
 /** 首次安装时默认使用的单词本 */

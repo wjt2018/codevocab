@@ -32,7 +32,27 @@ export function getStudyCenterHtml(nonce: string): string {
     border: 1px solid var(--vscode-panel-border, rgba(128,128,128,.4)); opacity: .8;
   }
 
+  /* 顶部标签 */
+  .tabs { display: flex; gap: 4px; margin-bottom: 20px; border-bottom: 1px solid var(--vscode-panel-border, rgba(128,128,128,.3)); }
+  .tabs button {
+    background: none; color: var(--vscode-foreground); opacity: .7; padding: 6px 12px;
+    border-bottom: 2px solid transparent; margin-bottom: -1px;
+  }
+  .tabs button:hover { background: none; opacity: 1; }
+  .tabs button.on { opacity: 1; border-bottom-color: var(--vscode-focusBorder); }
+
   /* 概览 */
+  .links { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+  .links button { padding: 3px 10px; font-size: .95em; }
+  h2.group { font-size: 1em; font-weight: 600; margin: 24px 0 4px; opacity: .8; }
+  table.today { width: 100%; border-collapse: collapse; }
+  .today td { padding: 4px 8px; border-bottom: 1px solid var(--vscode-panel-border, rgba(128,128,128,.2)); }
+  .today td.mark { width: 1.5em; }
+  .today td.word { font-family: var(--vscode-editor-font-family); white-space: nowrap; }
+  .today td.meaning { opacity: .8; width: 100%; }
+  .today td.play { text-align: right; }
+  .today td.play button { padding: 1px 8px; }
+  .today tr.done td.word, .today tr.done td.meaning { opacity: .5; }
   .stats { display: flex; gap: 32px; margin: 8px 0 4px; }
   .stat .num { font-size: 2em; font-weight: 600; }
   .stat .label { opacity: .7; }
@@ -59,6 +79,19 @@ export function getStudyCenterHtml(nonce: string): string {
   .diff .extra { text-decoration: line-through; color: var(--vscode-testing-iconFailed, #f85149); }
   .diff .missing { background: var(--vscode-diffEditor-insertedTextBackground, rgba(63,185,80,.3)); text-decoration: underline; }
   #gate { margin-top: 24px; }
+  #choices { display: flex; flex-direction: column; gap: 8px; margin-top: 16px; }
+  #choices button {
+    text-align: left; font-size: 1.15em; padding: 10px 14px;
+    background: var(--vscode-button-secondaryBackground); color: var(--vscode-button-secondaryForeground);
+    border: 1px solid transparent;
+  }
+  #choices button:hover:not(:disabled) { background: var(--vscode-button-secondaryHoverBackground); }
+  #choices button:disabled { opacity: 1; cursor: default; }
+  #choices button .num { opacity: .6; margin-right: .6em; font-family: var(--vscode-editor-font-family); }
+  #choices button.right { border-color: var(--vscode-testing-iconPassed, #3fb950); color: var(--vscode-testing-iconPassed, #3fb950); }
+  #choices button.wrong { border-color: var(--vscode-testing-iconFailed, #f85149); color: var(--vscode-testing-iconFailed, #f85149); }
+  #choices button.dim { opacity: .5; }
+  .word { font-family: var(--vscode-editor-font-family); }
 
   /* 复习列表 */
   #rvSummary { font-weight: normal; font-size: .75em; }
@@ -102,10 +135,17 @@ export function getStudyCenterHtml(nonce: string): string {
 </head>
 <body>
 
+<!-- 顶部标签：概览和复习列表时显示 -->
+<nav class="tabs" id="tabs" hidden>
+  <button data-tab="overview">今日任务</button>
+  <button data-tab="review" id="tabReview">复习列表</button>
+</nav>
+
 <!-- 今日概览 -->
 <section id="overview" hidden>
   <h1>今日任务 <span class="muted" id="ovDate"></span></h1>
   <p class="warn" id="ovReason" hidden></p>
+  <div class="buttons" id="ovEnableBox" hidden><button id="ovEnable">开启每日任务</button></div>
   <div id="ovStats" class="stats">
     <div class="stat"><div class="num" id="ovNew">0/0</div><div class="label">新词</div></div>
     <div class="stat"><div class="num" id="ovReview">0/0</div><div class="label">复习</div></div>
@@ -116,16 +156,19 @@ export function getStudyCenterHtml(nonce: string): string {
     <button id="ovMore" class="secondary" hidden>再来 10 个新词</button>
     <button id="ovCurrent" class="secondary">听写当前单词</button>
     <button id="ovLast" class="secondary" hidden>查看上一组结果</button>
-    <button id="ovReviewList" class="secondary" hidden>复习列表</button>
   </div>
-  <p class="muted" style="margin-top:24px">听写时：<kbd>Enter</kbd> 提交 / 继续 · <kbd>Ctrl</kbd>+<kbd>Space</kbd> 重播 · <kbd>Ctrl</kbd>+<kbd>H</kbd> 提示 · <kbd>Esc</kbd> 退出</p>
+  <div class="links" id="ovLinks">
+    <button id="ovRegenerate" class="secondary" title="按当前设置重新抽，已听写的保留">重新生成今日任务</button>
+    <button id="ovSettings" class="secondary">每日任务设置</button>
+  </div>
+  <div id="ovWords"></div>
+  <p class="muted" style="margin-top:24px">听写时：<kbd>Enter</kbd> 提交 / 继续 · <kbd>1</kbd>–<kbd>4</kbd> 选择 · <kbd>Ctrl</kbd>+<kbd>Space</kbd> 重播 · <kbd>Ctrl</kbd>+<kbd>H</kbd> 提示 · <kbd>Esc</kbd> 退出</p>
 </section>
 
 <!-- 复习列表 -->
 <section id="review" hidden>
   <div class="header">
     <h1>复习列表 <span class="muted" id="rvSummary"></span></h1>
-    <button id="rvBack" class="secondary">返回概览</button>
   </div>
   <div class="toolbar">
     <span class="seg">
@@ -176,6 +219,7 @@ export function getStudyCenterHtml(nonce: string): string {
     <button id="gateBtn">▶ 开始</button>
     <span class="muted">（系统要求先点一下，才能播放声音）</span>
   </div>
+  <div id="choices" hidden></div>
   <input id="answer" type="text" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="写出听到的单词，按 Enter 提交">
   <div id="hint" class="muted"></div>
   <div class="buttons">
@@ -271,6 +315,10 @@ export function getStudyCenterHtml(nonce: string): string {
   function showScreen(name) {
     for (const id of ['overview', 'review', 'dictation', 'result']) $(id).hidden = id !== name;
     document.body.classList.toggle('wide', name === 'review');
+    const tabbed = name === 'overview' || name === 'review';
+    $('tabs').hidden = !tabbed;
+    for (const b of document.querySelectorAll('[data-tab]')) b.classList.toggle('on', b.dataset.tab === name);
+    if (S) $('tabReview').textContent = '复习列表' + (S.overview.cardCount ? '（' + S.overview.cardCount + '）' : '');
   }
 
   function render() {
@@ -287,7 +335,9 @@ export function getStudyCenterHtml(nonce: string): string {
     const c = o.counts;
     $('ovDate').textContent = o.date || '';
     $('ovReason').hidden = !o.reason;
-    $('ovReason').textContent = o.reason || '';
+    $('ovReason').textContent = o.enabled ? o.reason || '' : '每日任务没有开启：开启后每天从单词本里抽一批新词，加上到期要复习的词。';
+    $('ovEnableBox').hidden = o.enabled;
+    $('ovLinks').hidden = !!o.reason;
     $('ovStats').hidden = !!o.reason;
     $('ovNew').textContent = c.newDone + '/' + c.newTotal;
     $('ovReview').textContent = c.reviewDone + '/' + c.reviewTotal;
@@ -301,8 +351,45 @@ export function getStudyCenterHtml(nonce: string): string {
     $('ovCurrent').hidden = !o.current;
     $('ovCurrent').textContent = '听写当前单词：' + (o.current || '');
     $('ovLast').hidden = !S.result;
-    $('ovReviewList').hidden = !o.cardCount;
-    $('ovReviewList').textContent = '复习列表（' + o.cardCount + ' 个词）';
+    renderTodayWords(o.words || [], c);
+  }
+
+  /** 今天的每个词，分新词和复习两组；点 ▶ 从这个词开始播放 */
+  function renderTodayWords(words, c) {
+    const box = $('ovWords');
+    box.textContent = '';
+    const groups = [
+      ['new', '新词 ' + c.newDone + ' / ' + c.newTotal],
+      ['review', '复习 ' + c.reviewDone + ' / ' + c.reviewTotal],
+    ];
+    for (const [kind, title] of groups) {
+      const list = words.filter((w) => w.kind === kind);
+      if (!list.length) continue;
+      const h = document.createElement('h2');
+      h.className = 'group';
+      h.textContent = title;
+      box.appendChild(h);
+      const table = document.createElement('table');
+      table.className = 'today';
+      for (const w of list) {
+        const tr = document.createElement('tr');
+        if (w.done) tr.className = 'done';
+        cell(tr, w.done ? '✔' : '○', 'mark ' + (w.done ? 'ok' : 'muted'), w.done ? '已听写' : '还没听写');
+        cell(tr, w.word, 'word');
+        cell(tr, [w.pos, w.meaning].filter(Boolean).join(' '), 'meaning');
+        const td = document.createElement('td');
+        td.className = 'play';
+        const b = document.createElement('button');
+        b.className = 'secondary';
+        b.textContent = '▶';
+        b.title = '从这个词开始播放今日任务';
+        b.dataset.key = w.key;
+        td.appendChild(b);
+        tr.appendChild(td);
+        table.appendChild(tr);
+      }
+      box.appendChild(table);
+    }
   }
 
   // ---- 复习列表 ----
@@ -413,10 +500,12 @@ export function getStudyCenterHtml(nonce: string): string {
     $('barFill').style.width = Math.round(((q.index - (q.answered ? 0 : 1)) / q.total) * 100) + '%';
     $('progress').textContent = (q.retest ? '组末重考 ' : '') + q.index + ' / ' + q.total + (q.practice ? ' · 练习' : '');
     const listen = q.kind === 'listen';
+    const choice = q.mode === 'choice';
     const REASONS = { muted: '（发音面板已静音）', noVoice: '（系统里没有找到英文语音）', chosen: '' };
+    const NAMES = choice ? ['听音选义', '看英文选中文'] : ['听音写词', '看中文写英文'];
     $('kindLabel').textContent =
-      (q.retest ? '组末重考，不改变评分 · ' : '') + (listen ? '听音写词' : '看中文写英文' + (REASONS[q.kindReason] || ''));
-    $('switchKind').textContent = listen ? '改为看中文写英文' : '🔊 改为听音写词';
+      (q.retest ? '组末重考，不改变评分 · ' : '') + (listen ? NAMES[0] : NAMES[1] + (REASONS[q.kindReason] || ''));
+    $('switchKind').textContent = listen ? '改为' + NAMES[1] : '🔊 改为' + NAMES[0];
     $('switchKind').hidden = q.answered;
     // 判断为没有英文语音时，列出浏览器实际看到的语音，方便排查
     $('voiceList').hidden = q.kindReason !== 'noVoice';
@@ -431,15 +520,29 @@ export function getStudyCenterHtml(nonce: string): string {
       startAt = null;
       if (unlocked) speakQuestion();
     }
-    $('pos').textContent = q.pos;
-    $('meaning').textContent = q.meaning;
+    if (choice) {
+      // 听音选义只听发音；看英文选中文显示单词和音标
+      $('pos').textContent = listen ? '' : q.pos;
+      $('meaning').textContent = listen ? '听发音，选出它的意思' : q.word + (q.phonetic ? '  ' + q.phonetic : '');
+      $('meaning').className = listen ? 'muted' : 'word';
+    } else {
+      $('pos').textContent = q.pos;
+      $('meaning').textContent = q.meaning;
+      $('meaning').className = '';
+    }
     $('audioButtons').hidden = !listen;
+    renderChoices(q);
+    $('answer').hidden = choice;
+    $('hint').hidden = choice;
+    $('hintBtn').hidden = choice;
     $('answer').placeholder = listen ? '写出听到的单词，按 Enter 提交' : '写出这个意思对应的英文单词，按 Enter 提交';
     $('hint').textContent = q.hint || '';
     $('answer').disabled = q.answered;
     $('hintBtn').disabled = q.answered;
     $('skipBtn').disabled = q.answered;
     $('submitBtn').textContent = q.answered ? '下一题' : '提交';
+    // 选择题点选项就是提交，没答时不需要「提交」按钮
+    $('submitBtn').hidden = choice && !q.answered;
     renderFeedback(q);
 
     const needGate = listen && !unlocked && !q.answered;
@@ -448,8 +551,38 @@ export function getStudyCenterHtml(nonce: string): string {
       if (!listen) startAt = performance.now();
       else if (!needGate) speakQuestion();
     }
-    if (!q.answered && !needGate) $('answer').focus();
+    if (!q.answered && !needGate && !choice) $('answer').focus();
     checkVoice();
+  }
+
+  function renderChoices(q) {
+    const box = $('choices');
+    box.hidden = q.mode !== 'choice';
+    if (q.mode !== 'choice') return;
+    box.textContent = '';
+    const f = q.feedback;
+    q.options.forEach((text, i) => {
+      const b = document.createElement('button');
+      b.dataset.index = String(i);
+      const num = document.createElement('span');
+      num.className = 'num';
+      num.textContent = String(i + 1);
+      b.appendChild(num);
+      b.appendChild(document.createTextNode(text));
+      if (q.answered) {
+        b.disabled = true;
+        if (i === q.answerIndex) b.className = 'right';
+        else if (f && f.chosen === i) b.className = 'wrong';
+        else b.className = 'dim';
+      }
+      box.appendChild(b);
+    });
+  }
+
+  function choose(index) {
+    const q = S && S.question;
+    if (!q || q.mode !== 'choice' || q.answered || !q.options || index >= q.options.length) return;
+    post({ type: 'choose', index, elapsedMs: elapsed() });
   }
 
   async function speakQuestion() {
@@ -469,6 +602,26 @@ export function getStudyCenterHtml(nonce: string): string {
     box.textContent = '';
     const f = q.feedback;
     if (!f) return;
+    if (q.mode === 'choice') {
+      const answer = q.options[q.answerIndex] || '';
+      const text = q.word + (q.phonetic ? '  ' + q.phonetic : '') + '  ' + answer;
+      if (f.outcome === 'correct') {
+        line(box, 'ok', '✔ ' + text);
+        // 有误读说明时多留点时间看，不自动进入下一题
+        if (q.note) line(box, 'muted', '⚠ ' + q.note);
+        if (q.note) line(box, 'muted', '按 Enter 继续');
+        else if (!autoNext) autoNext = setTimeout(() => post({ type: 'next' }), 1200);
+      } else if (f.outcome === 'wrong') {
+        line(box, 'bad', '✖ ' + text);
+        if (q.note) line(box, 'muted', '⚠ ' + q.note);
+        line(box, 'muted', '按 Enter 继续');
+        if (spokenReveal !== q.id && q.kind === 'listen' && unlocked) {
+          spokenReveal = q.id;
+          say(q.speak, false);
+        }
+      }
+      return;
+    }
     if (f.outcome === 'correct') {
       line(box, 'ok', '✔ ' + q.word + (q.phonetic ? '  ' + q.phonetic : ''));
       if (!autoNext) autoNext = setTimeout(() => post({ type: 'next' }), 800);
@@ -524,7 +677,9 @@ export function getStudyCenterHtml(nonce: string): string {
       if (x.grade === 1) {
         add('err', '  ✖ ');
         add('', name);
-        add('err', x.skipped && !x.wrongAnswer ? 'error: skipped' : "error: expected '" + x.word + "', found '" + (x.wrongAnswer || '') + "'");
+        add('err', x.skipped && !x.wrongAnswer ? 'error: skipped'
+          : x.mode === 'choice' ? "error: wrong meaning '" + (x.wrongAnswer || '') + "'"
+          : "error: expected '" + x.word + "', found '" + (x.wrongAnswer || '') + "'");
       } else if (x.grade === 2) {
         add('warnc', '  ⚠ ');
         add('', name);
@@ -568,6 +723,10 @@ export function getStudyCenterHtml(nonce: string): string {
   }
 
   $('submitBtn').addEventListener('click', submitOrNext);
+  $('choices').addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (b) { unlock(); choose(Number(b.dataset.index)); }
+  });
   $('hintBtn').addEventListener('click', () => post({ type: 'hint' }));
   $('switchKind').addEventListener('click', () => {
     unlock();
@@ -590,8 +749,19 @@ export function getStudyCenterHtml(nonce: string): string {
   $('rebuild').addEventListener('click', () => { unlock(); post({ type: 'rebuild' }); });
   $('continue').addEventListener('click', () => { unlock(); post({ type: 'startDaily' }); });
   $('back').addEventListener('click', () => post({ type: 'back' }));
-  $('ovReviewList').addEventListener('click', () => post({ type: 'openReview' }));
-  $('rvBack').addEventListener('click', () => post({ type: 'overview' }));
+  for (const b of document.querySelectorAll('[data-tab]')) {
+    b.addEventListener('click', () => {
+      if (S && S.screen === b.dataset.tab) return;
+      post({ type: b.dataset.tab === 'review' ? 'openReview' : 'overview' });
+    });
+  }
+  $('ovEnable').addEventListener('click', () => post({ type: 'enableDaily' }));
+  $('ovRegenerate').addEventListener('click', () => post({ type: 'regenerate' }));
+  $('ovSettings').addEventListener('click', () => post({ type: 'dailySettings' }));
+  $('ovWords').addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-key]');
+    if (b) post({ type: 'playWord', key: b.dataset.key });
+  });
   $('rvDictate').addEventListener('click', () => { unlock(); post({ type: 'reviewDictate' }); });
   $('rvClear').addEventListener('click', () => post({ type: 'reviewSelectAll', on: false }));
   $('rvMore').addEventListener('click', () => post({ type: 'reviewMore' }));
@@ -631,6 +801,11 @@ export function getStudyCenterHtml(nonce: string): string {
       } else if (e.key === 'Escape') {
         e.preventDefault();
         post({ type: 'exit' });
+      } else if (S.question && S.question.mode === 'choice' && /^[1-9]$/.test(e.key) && !e.ctrlKey && !e.altKey && !e.metaKey) {
+        e.preventDefault();
+        if (!$('gate').hidden) return;
+        unlock();
+        choose(Number(e.key) - 1);
       } else if (e.ctrlKey && (e.code === 'Space' || e.key === ' ')) {
         e.preventDefault();
         unlock();

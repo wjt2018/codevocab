@@ -56,10 +56,15 @@ export class WordbookLibrary {
 
   /** 按顺序在几本词库里查一个词，返回第一个找到的词条 */
   lookup(key: string, books: readonly string[]): Word | undefined {
+    return this.lookupEntry(key, books)?.word;
+  }
+
+  /** 和 lookup 一样，同时返回词条是在哪本词库里找到的 */
+  lookupEntry(key: string, books: readonly string[]): { word: Word; book: string } | undefined {
     for (const id of books) {
       const w = this.loaded(id)?.byKey.get(key);
       if (w) {
-        return w;
+        return { word: w, book: id };
       }
     }
     return undefined;

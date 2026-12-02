@@ -11,6 +11,7 @@ import {
   normalizeAnswer,
   relatedForm,
 } from './grading';
+import { Choices, reshuffle } from './choice';
 import { Grade } from './scheduler';
 
 /** 一道题需要的词条信息 */
@@ -26,14 +27,26 @@ export interface DictationItem {
   speak?: string;
   /** 这道题记到哪本词库名下（新卡片的首次来源词库） */
   book: string;
+  /** 有选项时是听音选义（选择题），没有时是拼写题 */
+  choices?: Choices;
+  /** 答完后显示的补充说明，比如「程序员易读错词」的常见误读 */
+  note?: string;
+}
+
+/** 题目的作答方式：spell 键入拼写；choice 四个中文释义选一个 */
+export type ItemMode = 'spell' | 'choice';
+
+export function itemMode(item: DictationItem): ItemMode {
+  return item.choices ? 'choice' : 'spell';
 }
 
 /** 一道题的最终结果，只记第一轮，组末重考不算 */
 export interface ItemResult {
   key: string;
   word: string;
+  mode: ItemMode;
   grade: Grade;
-  /** 最后一次写错的答案；一次写对时为 undefined */
+  /** 最后一次写错的答案（选择题是选错的那个释义）；一次写对时为 undefined */
   wrongAnswer?: string;
   hintLevel: 0 | 1 | 2;
   wrongTries: number;
@@ -48,12 +61,14 @@ export type SubmitResult =
   | { outcome: 'correct'; grade: Grade; record?: ItemResult }
   /** 第一次写错，可以再改一次；不公布答案，只在是变形时提示 */
   | { outcome: 'retry'; related?: string }
-  /** 写错（或跳过），公布答案 */
-  | { outcome: 'wrong'; expected: string; diff: DiffPart[]; related?: string; record?: ItemResult };
+  /** 写错（或跳过），公布答案。选择题的 chosen 是选错的选项下标，跳过时为 undefined */
+  | { outcome: 'wrong'; expected: string; diff: DiffPart[]; related?: string; chosen?: number; record?: ItemResult };
 
 export interface SessionOptions {
   /** 练习模式（比如结果页的「重新编译」）：只练不记，不更新复习数据 */
   practice?: boolean;
+  /** 组末重考时打乱选项用的随机数，测试时可以传入固定序列 */
+  random?: () => number;
 }
 
 export interface SessionSummary {
@@ -127,7 +142,7 @@ export class DictationSession {
   /** 提交答案。elapsedMs：从发音结束（看中文写英文时从出题）到这次提交的用时 */
   submit(answer: string, elapsedMs: number): SubmitResult {
     const item = this.current;
-    if (!item || this.answered) {
+    if (!item || this.answered || item.choices) {
       return { outcome: 'empty' };
     }
     if (!normalizeAnswer(answer)) {
@@ -155,6 +170,34 @@ export class DictationSession {
     return this.reveal(item, answer, false, elapsedMs, relatedText);
   }
 
+  /**
+   * 选择题选了第 index 个选项。选对按 Good 记（选择题最高只评 Good）；
+   * 选错直接公布答案、评 Again：四选一排除一个后再猜，蒙对的概率太高，不给第二次机会。
+   */
+  choose(index: number, elapsedMs: number): SubmitResult {
+    const item = this.current;
+    const choices = item?.choices;
+    if (!item || !choices || this.answered || !Number.isInteger(index) || index < 0 || index >= choices.options.length) {
+      return { outcome: 'empty' };
+    }
+    if (index === choices.answer) {
+      const grade = gradeAttempt(item.word, {
+        correct: true,
+        wrongTries: 0,
+        hintLevel: 0,
+        skipped: false,
+        elapsedMs,
+        kind: 'choice',
+      });
+      this.answered = true;
+      return { outcome: 'correct', grade, record: this.record(item, grade, false, elapsedMs) };
+    }
+    this.wrongTries = 1;
+    this.lastWrong = choices.options[index];
+    const r = this.reveal(item, '', false, elapsedMs);
+    return r.outcome === 'wrong' ? { ...r, chosen: index } : r;
+  }
+
   /** 「我不会」：等同跳过，评 Again，公布答案 */
   skip(elapsedMs: number): SubmitResult {
     const item = this.current;
@@ -167,7 +210,7 @@ export class DictationSession {
   /** 提高一档提示并返回提示文本；已经是最高档时返回同样的文本 */
   hint(): string {
     const item = this.current;
-    if (!item) {
+    if (!item || item.choices) {
       return '';
     }
     if (!this.answered && this.hintLevel < 2) {
@@ -225,11 +268,15 @@ export class DictationSession {
 
   private reveal(item: DictationItem, answer: string, skipped: boolean, elapsedMs: number, related?: string): SubmitResult {
     this.answered = true;
-    const { expected, parts } = diffAnswer(answer, item);
     const record = this.record(item, Grade.Again, skipped, elapsedMs);
     if (!this.inRetest && !this.retestQueue.some((i) => i.key === item.key)) {
-      this.retestQueue.push(item);
+      // 选择题重考时打乱选项顺序，免得只记住了位置
+      this.retestQueue.push(item.choices ? { ...item, choices: reshuffle(item.choices, this.options.random) } : item);
     }
+    if (item.choices) {
+      return { outcome: 'wrong', expected: item.choices.options[item.choices.answer], diff: [], record };
+    }
+    const { expected, parts } = diffAnswer(answer, item);
     return { outcome: 'wrong', expected: item.word || expected, diff: parts, related, record };
   }
 
@@ -241,6 +288,7 @@ export class DictationSession {
     const result: ItemResult = {
       key: item.key,
       word: item.word,
+      mode: itemMode(item),
       grade,
       wrongAnswer: this.lastWrong,
       hintLevel: this.hintLevel,
