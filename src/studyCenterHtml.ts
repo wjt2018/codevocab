@@ -54,6 +54,18 @@ export function getStudyCenterHtml(nonce: string): string {
   .today td.play button { padding: 1px 8px; }
   .today tr.done td.word, .today tr.done td.meaning { opacity: .5; }
   .stats { display: flex; gap: 32px; margin: 8px 0 4px; }
+
+  /* 未来待复习量柱状图：颜色取主题的图表色，浅色和深色主题自动适配 */
+  .fc svg { display: block; width: 100%; overflow: visible; }
+  .fc text { fill: var(--vscode-foreground); font-size: 11px; font-family: var(--vscode-font-family); }
+  .fc text.dim { opacity: .6; }
+  .fc text.today { font-weight: 600; }
+  .fc line { stroke: var(--vscode-panel-border, rgba(128,128,128,.4)); }
+  .fc .first, .legend .sw.first { fill: var(--vscode-charts-orange, #d18616); background: var(--vscode-charts-orange, #d18616); }
+  .fc .stable, .legend .sw.stable { fill: var(--vscode-charts-blue, #3794ff); background: var(--vscode-charts-blue, #3794ff); }
+  .legend { display: flex; align-items: center; gap: 6px; font-size: .9em; margin-top: 4px; }
+  .legend .sw { display: inline-block; width: 10px; height: 10px; margin-left: 12px; }
+  .legend .sw:first-child { margin-left: 0; }
   .stat .num { font-size: 2em; font-weight: 600; }
   .stat .label { opacity: .7; }
 
@@ -160,6 +172,11 @@ export function getStudyCenterHtml(nonce: string): string {
   <div class="links" id="ovLinks">
     <button id="ovRegenerate" class="secondary" title="按当前设置重新抽，已听写的保留">重新生成今日任务</button>
     <button id="ovSettings" class="secondary">每日任务设置</button>
+  </div>
+  <div id="ovForecast" hidden>
+    <h2 class="group">未来 14 天要复习的词 <span class="muted" id="fcTotal"></span></h2>
+    <div id="fcChart" class="fc"></div>
+    <div class="legend muted"><span class="sw first"></span>第一次复习<span class="sw stable"></span>复习过的老词</div>
   </div>
   <div id="ovWords"></div>
   <p class="muted" style="margin-top:24px">听写时：<kbd>Enter</kbd> 提交 / 继续 · <kbd>1</kbd>–<kbd>4</kbd> 选择 · <kbd>Ctrl</kbd>+<kbd>Space</kbd> 重播 · <kbd>Ctrl</kbd>+<kbd>H</kbd> 提示 · <kbd>Esc</kbd> 退出</p>
@@ -351,8 +368,61 @@ export function getStudyCenterHtml(nonce: string): string {
     $('ovCurrent').hidden = !o.current;
     $('ovCurrent').textContent = '听写当前单词：' + (o.current || '');
     $('ovLast').hidden = !S.result;
+    renderForecast();
     renderTodayWords(o.words || [], c);
   }
+
+  // ---- 未来待复习量 ----
+  const SVG_NS = 'http://www.w3.org/2000/svg';
+  function svgEl(parent, tag, attrs, text) {
+    const el = document.createElementNS(SVG_NS, tag);
+    for (const k in attrs) el.setAttribute(k, attrs[k]);
+    if (text !== undefined) el.textContent = text;
+    parent.appendChild(el);
+    return el;
+  }
+  /** 柱状图：每天一根柱子，下段是第一次复习的词，上段是老词。宽度跟着页面走 */
+  function renderForecast() {
+    const days = S.overview.forecast || [];
+    const box = $('fcChart');
+    $('ovForecast').hidden = !S.overview.cardCount || !days.length;
+    if ($('ovForecast').hidden) return;
+    box.textContent = '';
+    const total = days.reduce((n, d) => n + d.first + d.stable, 0);
+    $('fcTotal').textContent = total ? '共 ' + total + ' 个' : '没有到期的词';
+    const width = Math.max(box.clientWidth, 280);
+    const height = 140;
+    const top = 16, bottom = 20;
+    const plot = height - top - bottom;
+    const max = Math.max(1, ...days.map((d) => d.first + d.stable));
+    const slot = width / days.length;
+    const barW = Math.max(4, Math.min(28, slot * 0.6));
+    const svg = svgEl(box, 'svg', { width, height, viewBox: '0 0 ' + width + ' ' + height, role: 'img', 'aria-label': '未来 14 天每天要复习的词数' });
+    svgEl(svg, 'line', { x1: 0, x2: width, y1: top + plot + 0.5, y2: top + plot + 0.5 });
+    days.forEach((d, i) => {
+      const x = i * slot + (slot - barW) / 2;
+      const n = d.first + d.stable;
+      const hFirst = (d.first / max) * plot;
+      const hStable = (d.stable / max) * plot;
+      const g = svgEl(svg, 'g', {});
+      const [, mm, dd] = d.date.split('-').map(Number);
+      const label = i === 0 ? '今天' : i === 1 ? '明天' : mm + '/' + dd;
+      svgEl(g, 'title', {}, (i === 0 ? '今天（含已过期）' : mm + ' 月 ' + dd + ' 日') + '：' + n + ' 个' +
+        (n ? '（第一次复习 ' + d.first + '，老词 ' + d.stable + '）' : ''));
+      // 整列都能悬停，柱子很矮时也好指
+      svgEl(g, 'rect', { x: i * slot, y: 0, width: slot, height, fill: 'transparent' });
+      if (hFirst) svgEl(g, 'rect', { class: 'first', x, y: top + plot - hFirst, width: barW, height: hFirst });
+      if (hStable) svgEl(g, 'rect', { class: 'stable', x, y: top + plot - hFirst - hStable, width: barW, height: hStable });
+      if (n) svgEl(g, 'text', { x: x + barW / 2, y: top + plot - hFirst - hStable - 4, 'text-anchor': 'middle' }, String(n));
+      // 柱子太密时日期隔一个显示
+      if (slot >= 34 || i % 2 === 0) {
+        svgEl(g, 'text', { x: x + barW / 2, y: height - 4, 'text-anchor': 'middle', class: i === 0 ? 'today' : 'dim' }, label);
+      }
+    });
+  }
+  window.addEventListener('resize', () => {
+    if (S && S.screen === 'overview') renderForecast();
+  });
 
   /** 今天的每个词，分新词和复习两组；点 ▶ 从这个词开始播放 */
   function renderTodayWords(words, c) {

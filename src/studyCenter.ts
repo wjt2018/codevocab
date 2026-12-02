@@ -425,6 +425,7 @@ export class StudyCenter implements vscode.Disposable {
         current: this.player.currentWord()?.word.word ?? null,
         cardCount: this.daily.cards.size,
         words: this.screen === 'overview' ? this.daily.todayWords() : [],
+        forecast: this.screen === 'overview' ? this.daily.forecast() : [],
       },
       review: this.screen === 'review' ? this.reviewState() : null,
       returnTo: this.returnTo,

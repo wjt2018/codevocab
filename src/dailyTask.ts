@@ -20,6 +20,7 @@ import {
 } from './srs/daily';
 import { Grade, Scheduler } from './srs/scheduler';
 import { ReviewRow, buildReviewRows } from './srs/reviewList';
+import { ForecastDay, dueForecast } from './srs/forecast';
 import { buildChoices, flagsAfterAnswer, prefersChoice } from './srs/choice';
 import { DictationItem, itemMode } from './srs/session';
 import { CardStore, cardKey } from './srs/store';
@@ -222,6 +223,11 @@ export class DailyTask implements vscode.Disposable {
         return w && { word: w.word, meaning: w.meaning };
       },
     );
+  }
+
+  /** 从今天起每天到期的词数，学习中心画柱状图用 */
+  forecast(now = Date.now()): ForecastDay[] {
+    return dueForecast(this.cards.entries(), now, this.settings().dayStartHour);
   }
 
   /** 按卡片 key 查词条：先查来源词库，再查任务单词本和当前单词本 */
