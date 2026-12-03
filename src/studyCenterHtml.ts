@@ -54,6 +54,35 @@ export function getStudyCenterHtml(nonce: string): string {
   .today td.play button { padding: 1px 8px; }
   .today tr.done td.word, .today tr.done td.meaning { opacity: .5; }
   .stats { display: flex; gap: 32px; margin: 8px 0 4px; }
+
+  /* 未来待复习量柱状图：颜色取主题的图表色，浅色和深色主题自动适配 */
+  .fc svg { display: block; width: 100%; overflow: visible; }
+  .fc text { fill: var(--vscode-foreground); font-size: 11px; font-family: var(--vscode-font-family); }
+  .fc text.dim { opacity: .6; }
+  .fc text.today { font-weight: 600; }
+  .fc line { stroke: var(--vscode-panel-border, rgba(128,128,128,.4)); }
+  .fc .first, .legend .sw.first { fill: var(--vscode-charts-orange, #d18616); background: var(--vscode-charts-orange, #d18616); }
+  .fc .stable, .legend .sw.stable { fill: var(--vscode-charts-blue, #3794ff); background: var(--vscode-charts-blue, #3794ff); }
+  /* 打卡热力图 */
+  .hm rect.cell { fill: var(--vscode-charts-green, #388a34); }
+  .hm rect.l0 { fill: var(--vscode-foreground); fill-opacity: .08; }
+  .hm rect.l1 { fill-opacity: .3; }
+  .hm rect.l2 { fill-opacity: .5; }
+  .hm rect.l3 { fill-opacity: .75; }
+  .hm rect.l4 { fill-opacity: 1; }
+  .hm rect.today { stroke: var(--vscode-focusBorder); stroke-width: 1.5; }
+  .legend .sw.hm0 { background: var(--vscode-foreground); opacity: .12; }
+  .legend .sw.hm1, .legend .sw.hm2, .legend .sw.hm3, .legend .sw.hm4 { background: var(--vscode-charts-green, #388a34); margin-left: 0; }
+  .legend .sw.hm1 { opacity: .3; } .legend .sw.hm2 { opacity: .5; } .legend .sw.hm3 { opacity: .75; }
+  .legend .sw.hm0 { margin-left: 4px; }
+  .legend.right { justify-content: flex-end; gap: 3px; }
+  #ovWeek { margin: 4px 0 0; }
+  .records { display: flex; flex-wrap: wrap; gap: 4px 24px; }
+  .records b { font-weight: 600; }
+  .log .rec { color: var(--vscode-charts-yellow, #bf8803); }
+  .legend { display: flex; align-items: center; gap: 6px; font-size: .9em; margin-top: 4px; }
+  .legend .sw { display: inline-block; width: 10px; height: 10px; margin-left: 12px; }
+  .legend .sw:first-child { margin-left: 0; }
   .stat .num { font-size: 2em; font-weight: 600; }
   .stat .label { opacity: .7; }
 
@@ -121,6 +150,56 @@ export function getStudyCenterHtml(nonce: string): string {
   .rv .warnc { color: var(--vscode-testing-iconQueued, #d29922); }
   .rv .bad { color: var(--vscode-testing-iconFailed, #f85149); }
 
+  /* 遗忘曲线抽屉：从复习列表右侧滑出 */
+  .rv td.curveBtn { width: 1%; }
+  .rv td.curveBtn button { padding: 1px 8px; }
+  .rv tbody tr.open td { box-shadow: inset 0 -1px var(--vscode-focusBorder), inset 0 1px var(--vscode-focusBorder); }
+  .drawer {
+    position: fixed; top: 0; right: 0; bottom: 0; width: min(580px, 100vw); box-sizing: border-box; overflow-y: auto; z-index: 10;
+    padding: 20px 24px; background: var(--vscode-editorWidget-background, var(--vscode-editor-background));
+    border-left: 1px solid var(--vscode-widget-border, var(--vscode-panel-border, rgba(128,128,128,.4)));
+    box-shadow: -6px 0 16px var(--vscode-widget-shadow, rgba(0,0,0,.25));
+  }
+  .drawerHead { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+  .drawerHead button { padding: 2px 10px; }
+  #cvWord { font-size: 1.5em; font-weight: 600; }
+  #cvMeaning { margin: 4px 0 12px; line-height: 1.5; }
+  .cvStats { display: flex; flex-wrap: wrap; gap: 4px 20px; margin-bottom: 12px; }
+  .cvStats b { font-weight: 600; }
+  .cv .curve { fill: none; stroke: var(--vscode-foreground); stroke-opacity: .75; stroke-width: 1.75; }
+  .cv .curve.future { stroke-dasharray: 4 4; stroke-opacity: .5; }
+  .cv .jump { stroke: var(--vscode-foreground); stroke-opacity: .3; stroke-dasharray: 2 2; }
+  .cv line.target { stroke: var(--vscode-charts-green, #388a34); stroke-dasharray: 6 3; }
+  .cv text.target { fill: var(--vscode-charts-green, #388a34); }
+  .cv .nowLine { stroke: var(--vscode-focusBorder); stroke-dasharray: 2 3; }
+  .cv text.nowText { fill: var(--vscode-focusBorder); }
+  .cv .grid { stroke: var(--vscode-panel-border, rgba(128,128,128,.25)); }
+  .cv .duePt { fill: var(--vscode-editorWidget-background, var(--vscode-editor-background)); stroke: var(--vscode-foreground); stroke-width: 1.5; }
+  .cv .pt { stroke: var(--vscode-editorWidget-background, var(--vscode-editor-background)); stroke-width: 1.5; }
+  .g1 { fill: var(--vscode-charts-red, #e51400); color: var(--vscode-charts-red, #e51400); }
+  .g2 { fill: var(--vscode-charts-yellow, #bf8803); color: var(--vscode-charts-yellow, #bf8803); }
+  .g3 { fill: var(--vscode-charts-green, #388a34); color: var(--vscode-charts-green, #388a34); }
+  .g4 { fill: var(--vscode-charts-blue, #1a85ff); color: var(--vscode-charts-blue, #1a85ff); }
+  .legend .sw.g1, .legend .sw.g2, .legend .sw.g3, .legend .sw.g4 { border-radius: 50%; background: currentColor; }
+  #cvLog td { white-space: nowrap; font-variant-numeric: tabular-nums; }
+  #cvLog td.ans { font-family: var(--vscode-editor-font-family); white-space: normal; width: 100%; }
+
+  /* 成就 */
+  .achGrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; margin-top: 12px; }
+  .ach {
+    padding: 12px 14px; border: 1px solid var(--vscode-panel-border, rgba(128,128,128,.3)); border-radius: 4px;
+    background: var(--vscode-editorWidget-background, transparent);
+  }
+  .ach .name { font-family: var(--vscode-editor-font-family); font-weight: 600; font-size: 1.05em; }
+  .ach .icon { margin-right: 6px; }
+  .ach .desc { opacity: .8; margin-top: 4px; line-height: 1.5; }
+  .ach .when { opacity: .6; font-size: .9em; margin-top: 6px; }
+  .ach.locked { opacity: .5; border-style: dashed; background: none; }
+  .ach.unlocked { border-color: var(--vscode-charts-yellow, #bf8803); }
+
+  /* 分享卡片 */
+  #shareCanvas { display: block; max-width: 100%; margin-top: 8px; border-radius: 10px; }
+
   /* 结果页 */
   pre.log {
     font-family: var(--vscode-editor-font-family); font-size: var(--vscode-editor-font-size);
@@ -139,6 +218,7 @@ export function getStudyCenterHtml(nonce: string): string {
 <nav class="tabs" id="tabs" hidden>
   <button data-tab="overview">今日任务</button>
   <button data-tab="review" id="tabReview">复习列表</button>
+  <button data-tab="achievements" id="tabAch">成就</button>
 </nav>
 
 <!-- 今日概览 -->
@@ -149,7 +229,9 @@ export function getStudyCenterHtml(nonce: string): string {
   <div id="ovStats" class="stats">
     <div class="stat"><div class="num" id="ovNew">0/0</div><div class="label">新词</div></div>
     <div class="stat"><div class="num" id="ovReview">0/0</div><div class="label">复习</div></div>
+    <div class="stat" id="ovStreakBox" hidden><div class="num" id="ovStreak">0</div><div class="label" id="ovStreakLabel">连续打卡（天）</div></div>
   </div>
+  <p class="muted" id="ovWeek" hidden></p>
   <p id="ovDone" class="ok" hidden>✔ 今日任务全部完成</p>
   <div class="buttons">
     <button id="ovStart">开始听写</button>
@@ -160,6 +242,21 @@ export function getStudyCenterHtml(nonce: string): string {
   <div class="links" id="ovLinks">
     <button id="ovRegenerate" class="secondary" title="按当前设置重新抽，已听写的保留">重新生成今日任务</button>
     <button id="ovSettings" class="secondary">每日任务设置</button>
+  </div>
+  <div id="ovForecast" hidden>
+    <h2 class="group">未来 14 天要复习的词 <span class="muted" id="fcTotal"></span></h2>
+    <div id="fcChart" class="fc"></div>
+    <div class="legend muted"><span class="sw first"></span>第一次复习<span class="sw stable"></span>复习过的老词</div>
+  </div>
+  <div id="ovHeat" hidden>
+    <h2 class="group">最近一年 <span class="muted" id="hmTotal"></span></h2>
+    <div id="hmChart" class="fc hm"></div>
+    <div class="buttons" style="margin-top:8px"><button id="ovShare" class="secondary" title="把本周或本月的成绩做成图片或 Markdown">生成分享卡片</button></div>
+    <div class="legend muted right">少<span class="sw hm0"></span><span class="sw hm1"></span><span class="sw hm2"></span><span class="sw hm3"></span><span class="sw hm4"></span>多</div>
+  </div>
+  <div id="ovRecords" hidden>
+    <h2 class="group">个人纪录</h2>
+    <div class="records" id="recList"></div>
   </div>
   <div id="ovWords"></div>
   <p class="muted" style="margin-top:24px">听写时：<kbd>Enter</kbd> 提交 / 继续 · <kbd>1</kbd>–<kbd>4</kbd> 选择 · <kbd>Ctrl</kbd>+<kbd>Space</kbd> 重播 · <kbd>Ctrl</kbd>+<kbd>H</kbd> 提示 · <kbd>Esc</kbd> 退出</p>
@@ -195,11 +292,52 @@ export function getStudyCenterHtml(nonce: string): string {
       <th data-sort="reps" data-label="复习" class="num">复习</th>
       <th data-sort="lapses" data-label="错误" class="num">错误</th>
       <th>词库</th>
+      <th></th>
     </tr></thead>
     <tbody id="rvBody"></tbody>
   </table>
   <div class="buttons"><button id="rvMore" class="secondary" hidden></button></div>
 </section>
+
+<!-- 成就 -->
+<section id="achievements" hidden>
+  <h1>成就 <span class="muted" id="achSummary"></span></h1>
+  <div class="achGrid" id="achGrid"></div>
+</section>
+
+<!-- 分享卡片 -->
+<section id="share" hidden>
+  <h1>分享卡片</h1>
+  <div class="toolbar">
+    <span class="seg">
+      <button class="secondary" data-period="week">本周</button>
+      <button class="secondary" data-period="month">本月</button>
+    </span>
+  </div>
+  <canvas id="shareCanvas"></canvas>
+  <div class="buttons">
+    <button id="shareSave">保存 PNG…</button>
+    <button id="shareCopy" class="secondary">复制 Markdown</button>
+    <button id="shareBack" class="secondary">返回</button>
+  </div>
+  <p class="muted">卡片只在本机生成，不会上传。发到哪里由你决定。</p>
+</section>
+
+<!-- 单词遗忘曲线：复习列表上的抽屉 -->
+<aside id="curve" class="drawer" hidden>
+  <div class="drawerHead">
+    <div><span id="cvWord" class="word"></span> <span class="muted" id="cvPhon"></span></div>
+    <button id="cvClose" class="secondary" title="Esc">✕</button>
+  </div>
+  <div id="cvMeaning" class="muted"></div>
+  <div id="cvStats" class="cvStats"></div>
+  <div id="cvChart" class="fc cv"></div>
+  <div class="legend muted"><span class="sw g1"></span>忘记<span class="sw g2"></span>困难<span class="sw g3"></span>良好<span class="sw g4"></span>简单</div>
+  <p class="muted" id="cvMissing" hidden></p>
+  <div class="buttons"><button id="cvDictate">听写这个词</button></div>
+  <h2 class="group" id="cvLogTitle">听写记录</h2>
+  <table class="today" id="cvLog"></table>
+</aside>
 
 <!-- 听写 -->
 <section id="dictation" hidden>
@@ -313,12 +451,13 @@ export function getStudyCenterHtml(nonce: string): string {
 
   // ---- 画面 ----
   function showScreen(name) {
-    for (const id of ['overview', 'review', 'dictation', 'result']) $(id).hidden = id !== name;
+    for (const id of ['overview', 'review', 'achievements', 'share', 'dictation', 'result']) $(id).hidden = id !== name;
     document.body.classList.toggle('wide', name === 'review');
-    const tabbed = name === 'overview' || name === 'review';
+    const tabbed = name === 'overview' || name === 'review' || name === 'achievements';
     $('tabs').hidden = !tabbed;
     for (const b of document.querySelectorAll('[data-tab]')) b.classList.toggle('on', b.dataset.tab === name);
     if (S) $('tabReview').textContent = '复习列表' + (S.overview.cardCount ? '（' + S.overview.cardCount + '）' : '');
+    if (S && S.stats) $('tabAch').textContent = '成就（' + Object.keys(S.stats.ach).filter((id) => S.achievements.some((a) => a.id === id)).length + '/' + S.achievements.length + '）';
   }
 
   function render() {
@@ -326,8 +465,12 @@ export function getStudyCenterHtml(nonce: string): string {
     showScreen(S.screen);
     if (S.screen === 'overview') renderOverview();
     else if (S.screen === 'review' && S.review) renderReview();
+    else if (S.screen === 'achievements' && S.stats) renderAchievements();
+    else if (S.screen === 'share' && S.share) renderShare();
     else if (S.screen === 'dictation' && S.question) renderQuestion();
     else if (S.screen === 'result' && S.result) renderResult();
+    $('curve').hidden = !(S.screen === 'review' && S.curve);
+    if (!$('curve').hidden) renderCurve();
   }
 
   function renderOverview() {
@@ -351,8 +494,145 @@ export function getStudyCenterHtml(nonce: string): string {
     $('ovCurrent').hidden = !o.current;
     $('ovCurrent').textContent = '听写当前单词：' + (o.current || '');
     $('ovLast').hidden = !S.result;
+    renderForecast();
+    renderStats();
     renderTodayWords(o.words || [], c);
   }
+
+  // ---- 打卡、每周小结、个人纪录、热力图 ----
+  function renderStats() {
+    const st = S.stats;
+    const has = !!st && st.hasData;
+    $('ovStreakBox').hidden = !has;
+    $('ovWeek').hidden = !has;
+    $('ovHeat').hidden = !has;
+    $('ovRecords').hidden = !has;
+    if (!has) return;
+    $('ovStreak').textContent = String(st.streak);
+    $('ovStreakLabel').textContent = '连续打卡（天）' + (st.checkedToday ? ' · 今天 ✔' : '');
+    $('ovStreakLabel').title = '完成当天的今日任务就算打卡（没开每日任务或当天没有任务时，听过单词就算）。每周可以漏 2 天，不断签。';
+    $('ovWeek').textContent = weekText(st.week);
+    renderRecords(st.records);
+    renderHeatmap(st.heatmap, st.today);
+  }
+
+  function weekText(w) {
+    const t = w.thisWeek, l = w.lastWeek;
+    if (!t.answers) return l.answers ? '本周还没听写。上周听写了 ' + l.answers + ' 个词。' : '本周还没听写。';
+    const rate = Math.round((t.passed / t.answers) * 100);
+    let text = '本周听写 ' + t.answers + ' 个词，正确率 ' + rate + '%';
+    if (l.answers) {
+      const diff = rate - Math.round((l.passed / l.answers) * 100);
+      text += diff > 0 ? '，比上周高 ' + diff + ' 个百分点' : diff < 0 ? '，比上周低 ' + -diff + ' 个百分点' : '，和上周一样';
+    }
+    return text + '。';
+  }
+
+  function renderRecords(r) {
+    const box = $('recList');
+    box.textContent = '';
+    const item = (label, value, title) => {
+      const span = document.createElement('span');
+      span.append(label + ' ');
+      const b = document.createElement('b');
+      b.textContent = value;
+      span.appendChild(b);
+      if (title) span.title = title;
+      box.appendChild(span);
+    };
+    if (r.accuracy) item('单组最高正确率', pct(r.accuracy.passed / r.accuracy.total) + '（' + r.accuracy.passed + '/' + r.accuracy.total + '）', '一组至少 5 个词；' + fullTime(r.accuracy.time));
+    if (r.run) item('最长连对', r.run.n + ' 个', '连续没有评「忘记」的词数，可以跨组；' + fullTime(r.run.time));
+    if (r.fastest) item('最快写对', r.fastest.word + ' ' + (r.fastest.ms / 1000).toFixed(1) + ' 秒', '拼写题一次写对、没用提示，至少 4 个字母；' + fullTime(r.fastest.time));
+    $('ovRecords').hidden = !box.childNodes.length;
+  }
+
+  /** 热力图：一列一周（周一在上），颜色深浅表示当天听写的词数 */
+  function renderHeatmap(days, today) {
+    const box = $('hmChart');
+    box.textContent = '';
+    const active = days.filter((d) => d.answers > 0).length;
+    const checked = days.filter((d) => d.checked).length;
+    $('hmTotal').textContent = '听写 ' + active + ' 天，打卡 ' + checked + ' 天';
+    const cols = Math.ceil(days.length / 7);
+    const left = 22, top = 16;
+    const width = Math.max(box.clientWidth, 280);
+    const step = Math.max(6, Math.min(15, Math.floor((width - left) / cols)));
+    const size = step - 2;
+    const height = top + step * 7;
+    const svg = svgEl(box, 'svg', { width, height, viewBox: '0 0 ' + width + ' ' + height, role: 'img', 'aria-label': '最近一年每天听写的词数' });
+    ['一', '三', '五'].forEach((t, i) => svgEl(svg, 'text', { x: 0, y: top + step * (i * 2) + size - 1, class: 'dim' }, t));
+    // 只画到最后一列，宽度不够时整体靠右，保证最近的日子能看到
+    const x0 = cols * step <= width - left ? left : width - cols * step;
+    let lastMonth = -1;
+    days.forEach((d, i) => {
+      const col = Math.floor(i / 7), row = i % 7;
+      const x = x0 + col * step;
+      if (x < left) return;
+      const month = Number(d.date.slice(5, 7));
+      if (row === 0 && month !== lastMonth) {
+        if (lastMonth !== -1 || col === 0) svgEl(svg, 'text', { x, y: top - 4, class: 'dim' }, month + '月');
+        lastMonth = month;
+      }
+      const n = d.answers;
+      const level = n === 0 ? 0 : n < 10 ? 1 : n < 20 ? 2 : n < 40 ? 3 : 4;
+      const g = svgEl(svg, 'g', {});
+      svgEl(g, 'title', {}, d.date + '：' + (n ? '听写 ' + n + ' 个词' : '没有听写') + (d.checked ? ' · 已打卡' : ''));
+      svgEl(g, 'rect', { class: 'cell l' + level + (d.date === today ? ' today' : ''), x, y: top + row * step, width: size, height: size, rx: 2 });
+    });
+  }
+
+  // ---- 未来待复习量 ----
+  const SVG_NS = 'http://www.w3.org/2000/svg';
+  function svgEl(parent, tag, attrs, text) {
+    const el = document.createElementNS(SVG_NS, tag);
+    for (const k in attrs) el.setAttribute(k, attrs[k]);
+    if (text !== undefined) el.textContent = text;
+    parent.appendChild(el);
+    return el;
+  }
+  /** 柱状图：每天一根柱子，下段是第一次复习的词，上段是老词。宽度跟着页面走 */
+  function renderForecast() {
+    const days = S.overview.forecast || [];
+    const box = $('fcChart');
+    $('ovForecast').hidden = !S.overview.cardCount || !days.length;
+    if ($('ovForecast').hidden) return;
+    box.textContent = '';
+    const total = days.reduce((n, d) => n + d.first + d.stable, 0);
+    $('fcTotal').textContent = total ? '共 ' + total + ' 个' : '没有到期的词';
+    const width = Math.max(box.clientWidth, 280);
+    const height = 140;
+    const top = 16, bottom = 20;
+    const plot = height - top - bottom;
+    const max = Math.max(1, ...days.map((d) => d.first + d.stable));
+    const slot = width / days.length;
+    const barW = Math.max(4, Math.min(28, slot * 0.6));
+    const svg = svgEl(box, 'svg', { width, height, viewBox: '0 0 ' + width + ' ' + height, role: 'img', 'aria-label': '未来 14 天每天要复习的词数' });
+    svgEl(svg, 'line', { x1: 0, x2: width, y1: top + plot + 0.5, y2: top + plot + 0.5 });
+    days.forEach((d, i) => {
+      const x = i * slot + (slot - barW) / 2;
+      const n = d.first + d.stable;
+      const hFirst = (d.first / max) * plot;
+      const hStable = (d.stable / max) * plot;
+      const g = svgEl(svg, 'g', {});
+      const [, mm, dd] = d.date.split('-').map(Number);
+      const label = i === 0 ? '今天' : i === 1 ? '明天' : mm + '/' + dd;
+      svgEl(g, 'title', {}, (i === 0 ? '今天（含已过期）' : mm + ' 月 ' + dd + ' 日') + '：' + n + ' 个' +
+        (n ? '（第一次复习 ' + d.first + '，老词 ' + d.stable + '）' : ''));
+      // 整列都能悬停，柱子很矮时也好指
+      svgEl(g, 'rect', { x: i * slot, y: 0, width: slot, height, fill: 'transparent' });
+      if (hFirst) svgEl(g, 'rect', { class: 'first', x, y: top + plot - hFirst, width: barW, height: hFirst });
+      if (hStable) svgEl(g, 'rect', { class: 'stable', x, y: top + plot - hFirst - hStable, width: barW, height: hStable });
+      if (n) svgEl(g, 'text', { x: x + barW / 2, y: top + plot - hFirst - hStable - 4, 'text-anchor': 'middle' }, String(n));
+      // 柱子太密时日期隔一个显示
+      if (slot >= 34 || i % 2 === 0) {
+        svgEl(g, 'text', { x: x + barW / 2, y: height - 4, 'text-anchor': 'middle', class: i === 0 ? 'today' : 'dim' }, label);
+      }
+    });
+  }
+  window.addEventListener('resize', () => {
+    if (S && S.screen === 'overview') { renderForecast(); renderStats(); }
+    if (S && S.screen === 'review' && S.curve) drawCurve(S.curve);
+  });
 
   /** 今天的每个词，分新词和复习两组；点 ▶ 从这个词开始播放 */
   function renderTodayWords(words, c) {
@@ -476,11 +756,252 @@ export function getStudyCenterHtml(nonce: string): string {
       cell(tr, String(row.reps), 'num');
       cell(tr, String(row.lapses), 'num' + (row.lapses >= 2 ? ' bad' : ''));
       cell(tr, row.bookName, 'muted');
+      const ctd = document.createElement('td');
+      ctd.className = 'curveBtn';
+      const cb = document.createElement('button');
+      cb.className = 'secondary';
+      cb.textContent = '📈';
+      cb.title = '遗忘曲线';
+      cb.dataset.curve = row.key;
+      ctd.appendChild(cb);
+      tr.appendChild(ctd);
+      if (S.curve && S.curve.key === row.key) tr.classList.add('open');
       body.appendChild(tr);
     }
     const more = v.matched - v.rows.length;
     $('rvMore').hidden = more <= 0;
     $('rvMore').textContent = '显示更多（还有 ' + more + ' 个）';
+  }
+
+  // ---- 分享卡片 ----
+  // 卡片用固定的深色配色，不跟编辑器主题走：发出去以后在哪里看都一样
+  const CARD = {
+    bg: '#0d1117', panel: '#161b22', text: '#e6edf3', dim: '#8b949e', green: '#3fb950', yellow: '#d29922',
+    cells: ['#21262d', '#0e4429', '#006d32', '#26a641', '#39d353'],
+  };
+  function renderShare() {
+    const sh = S.share[S.share.period];
+    for (const b of document.querySelectorAll('[data-period]')) b.classList.toggle('on', b.dataset.period === sh.period);
+    drawShareCard(sh);
+  }
+
+  function drawShareCard(sh) {
+    const canvas = $('shareCanvas');
+    const css = getComputedStyle(document.body);
+    const sans = css.fontFamily || 'sans-serif';
+    const mono = css.getPropertyValue('--vscode-editor-font-family').trim() || 'monospace';
+    const W = 640, pad = 32, gap = 6;
+    const rows = sh.calendar.length / 7;
+    const cellW = (W - pad * 2 - gap * 6) / 7;
+    const cellH = sh.period === 'week' ? 56 : 34;
+    const H = pad + 22 + 44 + 84 + 22 + rows * (cellH + gap) + (sh.achievements.length ? 34 : 0) + 56 + pad;
+    const scale = 2;
+    canvas.width = W * scale;
+    canvas.height = H * scale;
+    canvas.style.width = W + 'px';
+    const g = canvas.getContext('2d');
+    g.scale(scale, scale);
+    const text = (t, x, y, font, color, align) => {
+      g.font = font;
+      g.fillStyle = color;
+      g.textAlign = align || 'left';
+      g.fillText(t, x, y);
+    };
+    const round = (x, y, w, h, r, color) => {
+      g.fillStyle = color;
+      g.beginPath();
+      g.roundRect(x, y, w, h, r);
+      g.fill();
+    };
+    round(0, 0, W, H, 16, CARD.bg);
+
+    let y = pad + 14;
+    text('> codevocab stats --' + sh.period, pad, y, '14px ' + mono, CARD.dim);
+    y += 40;
+    const title = sh.period === 'week' ? '本周背单词成绩' : Number(sh.from.slice(5, 7)) + ' 月背单词成绩';
+    text(title, pad, y, '600 26px ' + sans, CARD.text);
+    text(sh.from.replace(/-/g, '.') + ' – ' + sh.to.replace(/-/g, '.'), W - pad, y, '14px ' + mono, CARD.dim, 'right');
+
+    // 四个数字
+    y += 26;
+    const rate = sh.answers ? Math.round((sh.passed / sh.answers) * 100) + '%' : '—';
+    const stats = [[String(sh.answers), '听写（词）'], [rate, '正确率'], [String(sh.checkedDays), '打卡（天）'], [String(sh.streak), '连续打卡（天）']];
+    const boxW = (W - pad * 2 - 12 * 3) / 4;
+    stats.forEach(([num, label], i) => {
+      const x = pad + i * (boxW + 12);
+      round(x, y, boxW, 70, 8, CARD.panel);
+      text(num, x + 14, y + 38, '600 28px ' + sans, i === 1 ? CARD.green : CARD.text);
+      text(label, x + 14, y + 58, '12px ' + sans, CARD.dim);
+    });
+    y += 84 + 16;
+
+    // 日历：一行一周
+    ['一', '二', '三', '四', '五', '六', '日'].forEach((d, i) => text(d, pad + i * (cellW + gap) + cellW / 2, y, '12px ' + sans, CARD.dim, 'center'));
+    y += 8;
+    sh.calendar.forEach((d, i) => {
+      const x = pad + (i % 7) * (cellW + gap);
+      const cy = y + Math.floor(i / 7) * (cellH + gap);
+      if (d.outside) {
+        g.strokeStyle = CARD.panel;
+        g.lineWidth = 1;
+        g.beginPath();
+        g.roundRect(x + 0.5, cy + 0.5, cellW - 1, cellH - 1, 5);
+        g.stroke();
+        return;
+      }
+      const n = d.answers;
+      const level = n === 0 ? 0 : n < 10 ? 1 : n < 20 ? 2 : n < 40 ? 3 : 4;
+      round(x, cy, cellW, cellH, 5, CARD.cells[level]);
+      text(String(Number(d.date.slice(8))), x + 7, cy + 15, '11px ' + mono, level >= 3 ? CARD.bg : CARD.dim);
+      if (d.checked) text('✔', x + cellW - 7, cy + cellH - 8, '600 13px ' + sans, level >= 3 ? CARD.bg : CARD.green, 'right');
+    });
+    y += rows * (cellH + gap) + 6;
+
+    if (sh.achievements.length) {
+      y += 20;
+      text('🏆 ' + sh.achievements.join(' · '), pad, y, '14px ' + sans, CARD.yellow);
+      y += 14;
+    }
+
+    // 页脚：一行编译日志
+    y += 32;
+    const ok = sh.answers > 0;
+    text(ok ? '✔ Build succeeded: ' + sh.answers + ' words, ' + rate + ' passed' : '○ Nothing to build yet', pad, y, '14px ' + mono, ok ? CARD.green : CARD.dim);
+    text('CodeVocab · 码上背单词', W - pad, y, '13px ' + sans, CARD.dim, 'right');
+  }
+
+  // ---- 成就 ----
+  function renderAchievements() {
+    const ach = S.stats.ach;
+    const list = S.achievements;
+    const got = list.filter((a) => a.id in ach).length;
+    $('achSummary').textContent = '已解锁 ' + got + ' / ' + list.length;
+    const grid = $('achGrid');
+    grid.textContent = '';
+    // 解锁的在前（按解锁时间），没解锁的按清单顺序
+    const sorted = [...list.filter((a) => a.id in ach).sort((a, b) => ach[a.id] - ach[b.id]), ...list.filter((a) => !(a.id in ach))];
+    for (const a of sorted) {
+      const on = a.id in ach;
+      const card = document.createElement('div');
+      card.className = 'ach ' + (on ? 'unlocked' : 'locked');
+      const name = document.createElement('div');
+      name.className = 'name';
+      const icon = document.createElement('span');
+      icon.className = 'icon';
+      icon.textContent = on ? '🏆' : '🔒';
+      name.append(icon, a.name);
+      const desc = document.createElement('div');
+      desc.className = 'desc';
+      desc.textContent = a.desc;
+      card.append(name, desc);
+      if (on) {
+        const when = document.createElement('div');
+        when.className = 'when';
+        when.textContent = '解锁于 ' + fullTime(ach[a.id]);
+        card.appendChild(when);
+      }
+      grid.appendChild(card);
+    }
+  }
+
+  // ---- 单词遗忘曲线 ----
+  const GRADE_NAMES = { 1: '忘记', 2: '困难', 3: '良好', 4: '简单' };
+  const KIND_NAMES = { listen: '听音写词', read: '看中文写英文', choice: '听音选义', wordChoice: '看英文选中文', pronounce: '选正确读音' };
+  const pad2 = (n) => String(n).padStart(2, '0');
+  const md = (t) => { const d = new Date(t); return (d.getMonth() + 1) + '/' + d.getDate(); };
+  const fullTime = (t) => { const d = new Date(t); return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()) + ' ' + pad2(d.getHours()) + ':' + pad2(d.getMinutes()); };
+  const pct = (r) => Math.round(r * 100) + '%';
+
+  function renderCurve() {
+    const c = S.curve;
+    $('cvWord').textContent = c.word;
+    $('cvPhon').textContent = c.phonetic;
+    $('cvMeaning').textContent = [c.pos, c.meaning].filter(Boolean).join(' ');
+    const stats = $('cvStats');
+    stats.textContent = '';
+    const stat = (label, value, cls) => {
+      const span = document.createElement('span');
+      span.append(label + ' ');
+      const b = document.createElement('b');
+      b.textContent = value;
+      if (cls) b.className = cls;
+      span.appendChild(b);
+      stats.appendChild(span);
+    };
+    const r = formatR(c.r);
+    stat('现在记得', r.text, r.cls);
+    const due = formatDue({ due: c.due, excluded: c.excluded, isDue: c.isDue }, c.now);
+    stat('下次复习', due.text, due.cls);
+    stat('复习', c.reps + ' 次');
+    stat('忘记', c.lapses + ' 次', c.lapses >= 2 ? 'bad' : '');
+    $('cvMissing').hidden = !c.missing;
+    $('cvMissing').textContent = '有 ' + c.missing + ' 次听写不在这台电脑的记录里（比如在别的电脑上听写的：复习卡片会同步，听写记录不会），曲线上没有这几次的点。';
+    drawCurve(c);
+
+    $('cvLogTitle').textContent = '听写记录（' + c.points.length + '）';
+    const table = $('cvLog');
+    table.textContent = '';
+    for (const p of [...c.points].reverse()) {
+      const tr = document.createElement('tr');
+      cell(tr, fullTime(p.time), 'muted');
+      cell(tr, KIND_NAMES[p.kind] || p.kind, '');
+      cell(tr, GRADE_NAMES[p.grade] + (p.hintLevel ? '（用了提示）' : ''), 'g' + p.grade);
+      cell(tr, p.answer || '（跳过）', 'ans' + (p.answer ? '' : ' muted'));
+      cell(tr, (p.elapsedMs / 1000).toFixed(1) + ' 秒', 'muted');
+      table.appendChild(tr);
+    }
+  }
+
+  function drawCurve(c) {
+    const box = $('cvChart');
+    box.textContent = '';
+    const width = Math.max(box.clientWidth, 280);
+    const height = 220;
+    const left = 40, right = 12, top = 18, bottom = 22;
+    const pw = width - left - right, ph = height - top - bottom;
+    const span = Math.max(1, c.end - c.start);
+    // 纵轴下限跟着数据走：曲线一般都在 80% 以上，从 0 画起会挤成一条线
+    let minR = c.target;
+    for (const seg of [...c.history, c.future]) for (const p of seg) minR = Math.min(minR, p[1]);
+    for (const p of c.points) if (p.rBefore !== null) minR = Math.min(minR, p.rBefore);
+    const low = Math.max(0, Math.min(0.7, Math.floor((minR - 0.05) * 10) / 10));
+    const X = (t) => left + ((t - c.start) / span) * pw;
+    const Y = (r) => top + ((1 - r) / (1 - low)) * ph;
+    const svg = svgEl(box, 'svg', { width, height, viewBox: '0 0 ' + width + ' ' + height, role: 'img', 'aria-label': c.word + ' 的遗忘曲线' });
+    for (const g of [1, (1 + low) / 2, low]) {
+      svgEl(svg, 'line', { class: 'grid', x1: left, x2: width - right, y1: Y(g), y2: Y(g) });
+      svgEl(svg, 'text', { x: left - 6, y: Y(g) + 4, 'text-anchor': 'end', class: 'dim' }, pct(g));
+    }
+    svgEl(svg, 'line', { class: 'target', x1: left, x2: width - right, y1: Y(c.target), y2: Y(c.target) });
+    svgEl(svg, 'text', { x: width - right, y: Y(c.target) - 5, 'text-anchor': 'end', class: 'target' }, '目标 ' + pct(c.target));
+    // 横轴日期：首尾和中间均匀取几个
+    const ticks = Math.max(2, Math.min(6, Math.floor(pw / 80)));
+    for (let i = 0; i <= ticks; i++) {
+      const t = c.start + (span * i) / ticks;
+      svgEl(svg, 'text', { x: X(t), y: height - 4, 'text-anchor': i === 0 ? 'start' : i === ticks ? 'end' : 'middle', class: 'dim' }, md(t));
+    }
+    const path = (samples) => samples.map((p, i) => (i ? 'L' : 'M') + X(p[0]).toFixed(1) + ' ' + Y(p[1]).toFixed(1)).join(' ');
+    for (const seg of c.history) svgEl(svg, 'path', { class: 'curve', d: path(seg) });
+    svgEl(svg, 'path', { class: 'curve future', d: path(c.future) });
+    // 现在
+    svgEl(svg, 'line', { class: 'nowLine', x1: X(c.now), x2: X(c.now), y1: top - 4, y2: top + ph });
+    svgEl(svg, 'text', { x: X(c.now), y: top - 7, 'text-anchor': 'middle', class: 'nowText' }, '现在');
+    // 下次复习：未来曲线上的一个空心点
+    if (c.due > c.now) {
+      const near = c.future.reduce((a, b) => (Math.abs(b[0] - c.due) < Math.abs(a[0] - c.due) ? b : a));
+      const g = svgEl(svg, 'g', {});
+      svgEl(g, 'title', {}, '下次复习：' + fullTime(c.due) + '，那时大约还记得 ' + pct(near[1]));
+      svgEl(g, 'circle', { class: 'duePt', cx: X(c.due), cy: Y(near[1]), r: 4 });
+    }
+    // 每次听写一个点：画在听写前一刻的保持率上，虚线连到听写后的 100%
+    for (const p of c.points) {
+      const rb = p.rBefore === null ? 1 : p.rBefore;
+      const g = svgEl(svg, 'g', {});
+      svgEl(g, 'title', {}, fullTime(p.time) + ' ' + (KIND_NAMES[p.kind] || p.kind) + '：' + GRADE_NAMES[p.grade] +
+        (p.rBefore === null ? '（第一次听写）' : '，听写前大约还记得 ' + pct(p.rBefore)));
+      if (rb < 1) svgEl(g, 'line', { class: 'jump', x1: X(p.time), x2: X(p.time), y1: Y(rb), y2: Y(1) });
+      svgEl(g, 'circle', { class: 'pt g' + p.grade, cx: X(p.time), cy: Y(rb), r: 5 });
+    }
   }
 
   function sendQuery(patch) {
@@ -501,12 +1022,17 @@ export function getStudyCenterHtml(nonce: string): string {
     $('progress').textContent = (q.retest ? '组末重考 ' : '') + q.index + ' / ' + q.total + (q.practice ? ' · 练习' : '');
     const listen = q.kind === 'listen';
     const choice = q.mode === 'choice';
+    // 选正确读音：只看文字，答题前不能出声（一读就知道答案了），答完再读正确读音
+    const pron = q.mode === 'pronounce';
+    const pick = choice || pron;
+    const speakFirst = listen && !pron;
     const REASONS = { muted: '（发音面板已静音）', noVoice: '（系统里没有找到英文语音）', chosen: '' };
     const NAMES = choice ? ['听音选义', '看英文选中文'] : ['听音写词', '看中文写英文'];
     $('kindLabel').textContent =
-      (q.retest ? '组末重考，不改变评分 · ' : '') + (listen ? NAMES[0] : NAMES[1] + (REASONS[q.kindReason] || ''));
+      (q.retest ? '组末重考，不改变评分 · ' : '') +
+      (pron ? '选正确读音' : listen ? NAMES[0] : NAMES[1] + (REASONS[q.kindReason] || ''));
     $('switchKind').textContent = listen ? '改为' + NAMES[1] : '🔊 改为' + NAMES[0];
-    $('switchKind').hidden = q.answered;
+    $('switchKind').hidden = q.answered || pron;
     // 判断为没有英文语音时，列出浏览器实际看到的语音，方便排查
     $('voiceList').hidden = q.kindReason !== 'noVoice';
     if (q.kindReason === 'noVoice') {
@@ -514,13 +1040,17 @@ export function getStudyCenterHtml(nonce: string): string {
       $('voiceList').textContent = '检测到的语音：' + (list.join('、') || '无');
     }
     // 刚从看中文写英文切到听音写词：重新计时并朗读
-    const switchedToListen = !isNew && lastKind === 'read' && listen && !q.answered;
+    const switchedToListen = !isNew && lastKind === 'read' && speakFirst && !q.answered;
     lastKind = q.kind;
     if (switchedToListen) {
       startAt = null;
       if (unlocked) speakQuestion();
     }
-    if (choice) {
+    if (pron) {
+      $('pos').textContent = q.pos;
+      $('meaning').textContent = q.word + '  ' + q.meaning;
+      $('meaning').className = 'word';
+    } else if (choice) {
       // 听音选义只听发音；看英文选中文显示单词和音标
       $('pos').textContent = listen ? '' : q.pos;
       $('meaning').textContent = listen ? '听发音，选出它的意思' : q.word + (q.phonetic ? '  ' + q.phonetic : '');
@@ -530,11 +1060,12 @@ export function getStudyCenterHtml(nonce: string): string {
       $('meaning').textContent = q.meaning;
       $('meaning').className = '';
     }
-    $('audioButtons').hidden = !listen;
+    // 选正确读音答完后可以重播正确读音
+    $('audioButtons').hidden = !(speakFirst || (pron && listen && q.answered));
     renderChoices(q);
-    $('answer').hidden = choice;
-    $('hint').hidden = choice;
-    $('hintBtn').hidden = choice;
+    $('answer').hidden = pick;
+    $('hint').hidden = pick;
+    $('hintBtn').hidden = pick;
     $('answer').placeholder = listen ? '写出听到的单词，按 Enter 提交' : '写出这个意思对应的英文单词，按 Enter 提交';
     $('hint').textContent = q.hint || '';
     $('answer').disabled = q.answered;
@@ -542,23 +1073,24 @@ export function getStudyCenterHtml(nonce: string): string {
     $('skipBtn').disabled = q.answered;
     $('submitBtn').textContent = q.answered ? '下一题' : '提交';
     // 选择题点选项就是提交，没答时不需要「提交」按钮
-    $('submitBtn').hidden = choice && !q.answered;
+    $('submitBtn').hidden = pick && !q.answered;
     renderFeedback(q);
 
-    const needGate = listen && !unlocked && !q.answered;
+    const needGate = speakFirst && !unlocked && !q.answered;
     $('gate').hidden = !needGate;
     if (isNew && !q.answered) {
-      if (!listen) startAt = performance.now();
+      if (!speakFirst) startAt = performance.now();
       else if (!needGate) speakQuestion();
     }
-    if (!q.answered && !needGate && !choice) $('answer').focus();
+    if (!q.answered && !needGate && !pick) $('answer').focus();
     checkVoice();
   }
 
   function renderChoices(q) {
     const box = $('choices');
-    box.hidden = q.mode !== 'choice';
-    if (q.mode !== 'choice') return;
+    const pick = q.mode === 'choice' || q.mode === 'pronounce';
+    box.hidden = !pick;
+    if (!pick) return;
     box.textContent = '';
     const f = q.feedback;
     q.options.forEach((text, i) => {
@@ -581,7 +1113,7 @@ export function getStudyCenterHtml(nonce: string): string {
 
   function choose(index) {
     const q = S && S.question;
-    if (!q || q.mode !== 'choice' || q.answered || !q.options || index >= q.options.length) return;
+    if (!q || (q.mode !== 'choice' && q.mode !== 'pronounce') || q.answered || !q.options || index >= q.options.length) return;
     post({ type: 'choose', index, elapsedMs: elapsed() });
   }
 
@@ -602,6 +1134,18 @@ export function getStudyCenterHtml(nonce: string): string {
     box.textContent = '';
     const f = q.feedback;
     if (!f) return;
+    if (q.mode === 'pronounce') {
+      // 答对答错都读一遍正确读音，等用户按 Enter 再继续
+      const answer = q.options[q.answerIndex] || '';
+      line(box, f.outcome === 'correct' ? 'ok' : 'bad', (f.outcome === 'correct' ? '✔ ' : '✖ ') + q.word + '  ' + answer);
+      if (q.note) line(box, 'muted', '⚠ ' + q.note);
+      line(box, 'muted', '按 Enter 继续');
+      if (spokenReveal !== q.id && q.kind === 'listen' && unlocked) {
+        spokenReveal = q.id;
+        say(q.speak, false);
+      }
+      return;
+    }
     if (q.mode === 'choice') {
       const answer = q.options[q.answerIndex] || '';
       const text = q.word + (q.phonetic ? '  ' + q.phonetic : '') + '  ' + answer;
@@ -679,6 +1223,7 @@ export function getStudyCenterHtml(nonce: string): string {
         add('', name);
         add('err', x.skipped && !x.wrongAnswer ? 'error: skipped'
           : x.mode === 'choice' ? "error: wrong meaning '" + (x.wrongAnswer || '') + "'"
+          : x.mode === 'pronounce' ? "error: wrong pronunciation " + (x.wrongAnswer || '')
           : "error: expected '" + x.word + "', found '" + (x.wrongAnswer || '') + "'");
       } else if (x.grade === 2) {
         add('warnc', '  ⚠ ');
@@ -699,6 +1244,19 @@ export function getStudyCenterHtml(nonce: string): string {
     } else {
       add('ok', '✔ Build succeeded, 0 errors, ' + warnText + ' (' + r.passed + '/' + r.total + ' passed)' + time);
     }
+    // 破纪录和连续打卡
+    const st = S.stats;
+    const rec = st && st.records;
+    for (const k of r.records || []) {
+      if (k === 'accuracy' && rec.accuracy) add('rec', '\\n★ New record: best accuracy ' + pct(rec.accuracy.passed / rec.accuracy.total) + ' (' + rec.accuracy.passed + '/' + rec.accuracy.total + ')');
+      if (k === 'run' && rec.run) add('rec', '\\n★ New record: ' + rec.run.n + ' passed in a row');
+      if (k === 'fastest' && rec.fastest) add('rec', "\\n★ New record: fastest answer '" + rec.fastest.word + "' in " + (rec.fastest.ms / 1000).toFixed(1) + 's');
+    }
+    for (const id of r.unlocked || []) {
+      const a = S.achievements.find((x) => x.id === id);
+      if (a) add('rec', '\\n🏆 Achievement unlocked: ' + a.name + ' — ' + a.desc);
+    }
+    if (st && st.checkedToday && !r.practice) add('dim', '\\nstreak: ' + st.streak + ' day' + (st.streak === 1 ? '' : 's'));
     $('practiceNote').hidden = !r.practice;
     $('rebuild').hidden = !r.failed;
     $('rebuild').textContent = '重新编译（练 ' + r.failed + ' 个错词）';
@@ -752,7 +1310,7 @@ export function getStudyCenterHtml(nonce: string): string {
   for (const b of document.querySelectorAll('[data-tab]')) {
     b.addEventListener('click', () => {
       if (S && S.screen === b.dataset.tab) return;
-      post({ type: b.dataset.tab === 'review' ? 'openReview' : 'overview' });
+      post({ type: b.dataset.tab === 'review' ? 'openReview' : b.dataset.tab === 'achievements' ? 'openAchievements' : 'overview' });
     });
   }
   $('ovEnable').addEventListener('click', () => post({ type: 'enableDaily' }));
@@ -783,7 +1341,27 @@ export function getStudyCenterHtml(nonce: string): string {
     searchTimer = setTimeout(() => sendQuery({ search: e.target.value }), 200);
   });
   // 点整行（包括复选框本身）切换勾选
+  $('cvClose').addEventListener('click', () => post({ type: 'closeCurve' }));
+  $('ovShare').addEventListener('click', () => post({ type: 'openShare' }));
+  $('shareBack').addEventListener('click', () => post({ type: 'overview' }));
+  $('shareCopy').addEventListener('click', () => post({ type: 'copyMarkdown' }));
+  $('shareSave').addEventListener('click', () => post({ type: 'savePng', dataUrl: $('shareCanvas').toDataURL('image/png') }));
+  for (const b of document.querySelectorAll('[data-period]')) {
+    b.addEventListener('click', () => {
+      // 两份数据都在手上，直接重画；扩展那边只记一下，保存、复制时用
+      if (!S || !S.share || S.share.period === b.dataset.period) return;
+      S.share.period = b.dataset.period;
+      renderShare();
+      post({ type: 'sharePeriod', period: b.dataset.period });
+    });
+  }
+  $('cvDictate').addEventListener('click', () => post({ type: 'curveDictate' }));
   $('rvBody').addEventListener('click', (e) => {
+    const cb = e.target.closest('[data-curve]');
+    if (cb) {
+      post({ type: S.curve && S.curve.key === cb.dataset.curve ? 'closeCurve' : 'openCurve', key: cb.dataset.curve });
+      return;
+    }
     const tr = e.target.closest('tr');
     if (!tr) return;
     const row = S.review.rows.find((x) => x.key === tr.dataset.key);
@@ -801,7 +1379,7 @@ export function getStudyCenterHtml(nonce: string): string {
       } else if (e.key === 'Escape') {
         e.preventDefault();
         post({ type: 'exit' });
-      } else if (S.question && S.question.mode === 'choice' && /^[1-9]$/.test(e.key) && !e.ctrlKey && !e.altKey && !e.metaKey) {
+      } else if (S.question && (S.question.mode === 'choice' || S.question.mode === 'pronounce') && /^[1-9]$/.test(e.key) && !e.ctrlKey && !e.altKey && !e.metaKey) {
         e.preventDefault();
         if (!$('gate').hidden) return;
         unlock();
@@ -809,11 +1387,16 @@ export function getStudyCenterHtml(nonce: string): string {
       } else if (e.ctrlKey && (e.code === 'Space' || e.key === ' ')) {
         e.preventDefault();
         unlock();
-        if (S.question && S.question.kind === 'listen') say(S.question.speak, false);
+        // 选正确读音答题前不能出声
+        const sq = S.question;
+        if (sq && sq.kind === 'listen' && !(sq.mode === 'pronounce' && !sq.answered)) say(sq.speak, false);
       } else if (e.ctrlKey && (e.key === 'h' || e.key === 'H')) {
         e.preventDefault();
         post({ type: 'hint' });
       }
+    } else if (S.screen === 'review' && S.curve && e.key === 'Escape') {
+      e.preventDefault();
+      post({ type: 'closeCurve' });
     } else if (S.screen === 'result' && e.key === 'Enter') {
       e.preventDefault();
       if (!$('continue').hidden) $('continue').click();

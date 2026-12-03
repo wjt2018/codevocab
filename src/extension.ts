@@ -12,6 +12,8 @@ import { ReviewLog } from './srs/reviewLog';
 import { exportStudyData, importStudyData } from './backupCommands';
 import { DAILY_KEY } from './srs/daily';
 import { CARDS_KEY, cardKey } from './srs/store';
+import { STATS_KEY } from './srs/stats';
+import { achievementName } from './srs/achievements';
 import { BUILTIN_BOOKS, DEFAULT_BOOK, Word, customBookId, formatPhonetic, normalizeBuiltinBook } from './wordbook';
 
 /** Webview -> 插件 的消息 */
@@ -30,7 +32,7 @@ type FromWebview =
   /** 面板控制按钮 */
   | {
       type: 'control';
-      action: 'togglePlay' | 'toggleVisible' | 'toggleMute' | 'toggleAccent' | 'next' | 'previous' | 'dictation';
+      action: 'togglePlay' | 'toggleVisible' | 'toggleMute' | 'toggleAccent' | 'next' | 'previous' | 'dictation' | 'curve';
     }
   /** 面板单词本下拉框：切换内置单词本 */
   | { type: 'selectBook'; book: string }
@@ -64,7 +66,7 @@ export async function activate(context: vscode.ExtensionContext) {
   const oldUser = isOldUser(context);
   await migrateProgressKeys(context);
   // 卡片和今日计划随 Settings Sync 同步；播放进度、自定义单词本路径和设备有关，不同步
-  context.globalState.setKeysForSync([CARDS_KEY, DAILY_KEY]);
+  context.globalState.setKeysForSync([CARDS_KEY, DAILY_KEY, STATS_KEY]);
 
   const library = new WordbookLibrary(
     context.extensionPath,
@@ -74,6 +76,8 @@ export async function activate(context: vscode.ExtensionContext) {
   activeDaily = daily;
   const player = new Player(context, library, daily);
   const reviewLog = new ReviewLog(context.globalStorageUri.fsPath);
+  // 0.6.0 新增的统计：第一次启动时用作答日志补出以前的
+  void daily.backfillStats(() => reviewLog.readAll()).catch((e) => console.error('[CodeVocab] 补统计数据失败', e));
   const studyCenter = new StudyCenter(context, daily, reviewLog, {
     suspend: () => player.suspend(),
     resume: () => player.resume(),
@@ -89,10 +93,22 @@ export async function activate(context: vscode.ExtensionContext) {
     player,
     studyCenter,
     new ReviewReminder(context, daily, startDictation),
+    daily.onDidUnlock((ids) => {
+      if (studyCenter.isDictating) {
+        return;
+      }
+      const names = ids.map(achievementName).join('、');
+      void vscode.window.showInformationMessage(`🏆 CodeVocab 解锁成就：${names}`, '查看成就').then((choice) => {
+        if (choice) {
+          studyCenter.openAchievements();
+        }
+      });
+    }),
     vscode.commands.registerCommand('codevocab.startDictation', startDictation),
     vscode.commands.registerCommand('codevocab.dictateCurrent', () => studyCenter.startCurrent()),
     vscode.commands.registerCommand('codevocab.openStudyCenter', () => studyCenter.open()),
     vscode.commands.registerCommand('codevocab.openReviewList', () => studyCenter.openReview()),
+    vscode.commands.registerCommand('codevocab.showCurve', () => studyCenter.showCurve()),
     vscode.commands.registerCommand('codevocab.exportData', () => exportStudyData(context, daily, reviewLog)),
     vscode.commands.registerCommand('codevocab.importData', () => importStudyData(daily, reviewLog)),
     vscode.window.registerWebviewViewProvider(VIEW_ID, player.view, {
@@ -577,6 +593,10 @@ class Player implements vscode.Disposable {
         this.render();
         break;
       case 'done':
+        // 真正读完了才算听过（看门狗超时不算）
+        if (m.id === this.speakId && this.playing) {
+          void this.daily.checkInByListening().catch((e) => console.error('[CodeVocab] 保存打卡失败', e));
+        }
         this.onSpoken(m.id);
         break;
       case 'error':
@@ -641,6 +661,9 @@ class Player implements vscode.Disposable {
             break;
           case 'dictation':
             void vscode.commands.executeCommand('codevocab.startDictation');
+            break;
+          case 'curve':
+            void vscode.commands.executeCommand('codevocab.showCurve');
             break;
         }
         break;

@@ -596,8 +596,8 @@ CURATED_BOOKS = {
 
 def load_curated_words(path: Path):
     """
-    读取人工词表（Tab 分隔）：单词 词性 释义 [音标] [常见误读] [朗读文本] [美式音标]
-    返回 {单词: (词性, 释义, 音标, 常见误读, 朗读文本, 美式音标)}，可选列为空字符串。重复的词只保留第一次出现的。
+    读取人工词表（Tab 分隔）：单词 词性 释义 [音标] [常见误读] [朗读文本] [美式音标] [错误读音]
+    返回 {单词: (词性, 释义, 音标, 常见误读, 朗读文本, 美式音标, 错误读音)}，可选列为空字符串。重复的词只保留第一次出现的。
     """
     words, duplicates = {}, []
     for lineno, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
@@ -606,11 +606,11 @@ def load_curated_words(path: Path):
         parts = [p.strip() for p in line.split("\t")]
         if len(parts) < 3 or not all(parts[:3]):
             sys.exit(f"{path.name} 第 {lineno} 行格式错误（需要 单词<Tab>词性<Tab>释义）：{line}")
-        word, pos, meaning, phonetic, note, speak, phonetic_us = (parts + [""] * 7)[:7]
+        word, pos, meaning, phonetic, note, speak, phonetic_us, misreads = (parts + [""] * 8)[:8]
         if word in words:
             duplicates.append(word)
             continue
-        words[word] = (pos, meaning, phonetic, note, speak, phonetic_us)
+        words[word] = (pos, meaning, phonetic, note, speak, phonetic_us, misreads)
     if duplicates:
         print(f"提示：{path.name} 中有重复的词，已保留第一次出现的释义：{', '.join(duplicates)}")
     return words
@@ -633,7 +633,7 @@ def build_curated_book(name, config, words, ecdict_rows, phonetics: PhoneticInde
     label = config["label"]
     definitions = load_definitions(config["definitions"]) if config.get("definitions") else None
     entries, missing, no_definition = [], [], []
-    for order, (word, (pos, meaning, phonetic, note, speak, phonetic_us)) in enumerate(words.items()):
+    for order, (word, (pos, meaning, phonetic, note, speak, phonetic_us, misreads)) in enumerate(words.items()):
         row = ecdict_rows.get(word) or ecdict_rows.get(word.lower())
         entry = {"word": word}
         phonetic = phonetic or phonetics.lookup(word)
@@ -656,6 +656,12 @@ def build_curated_book(name, config, words, ecdict_rows, phonetics: PhoneticInde
             else:
                 missing.append(word)
         entry["detail"] = "\n".join(detail)
+        if misreads:
+            # 「选正确读音」题的干扰项（美式音标），只有易读错词表填了这一列
+            options = [m.strip() for m in misreads.split("|") if m.strip()]
+            if any(not (m.startswith("/") and m.endswith("/")) or m == entry.get("phonetic_us") for m in options):
+                sys.exit(f"{word} 的错误读音格式不对，或者和美式音标相同：{misreads}")
+            entry["misreads"] = options
         if definitions is not None:
             # 英文释义：语境释义在前，再附几条 ECDICT 的通用释义
             lines = []

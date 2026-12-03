@@ -4,6 +4,7 @@ import {
   CHOICE_COUNT,
   ChoiceSource,
   buildChoices,
+  buildPronunciationChoices,
   flagsAfterAnswer,
   meaningSenses,
   meaningsOverlap,
@@ -13,6 +14,11 @@ import {
 } from '../src/srs/choice';
 import { Grade } from '../src/srs/scheduler';
 import { CardRecord, FLAG_CHOICE_AGAIN, FLAG_EXCLUDED } from '../src/srs/store';
+import { itemMode } from '../src/srs/session';
+import { isValidLogRow } from '../src/srs/reviewLog';
+import { parseWordbook } from '../src/wordbook';
+import { readFileSync } from 'fs';
+import { join } from 'path';
 
 /** 可复现的伪随机数 */
 function seeded(seed = 1): () => number {
@@ -146,4 +152,40 @@ test('听音选义选错打上标记，选对去掉；拼写题不改标记，�
   assert.equal(flagsAfterAnswer(FLAG_EXCLUDED, 'choice', Grade.Again), FLAG_EXCLUDED | FLAG_CHOICE_AGAIN);
   assert.equal(flagsAfterAnswer(FLAG_CHOICE_AGAIN, 'spell', Grade.Again), FLAG_CHOICE_AGAIN);
   assert.equal(flagsAfterAnswer(0, 'spell', Grade.Again), 0);
+});
+
+test('buildPronunciationChoices：美式音标加错误读音，打乱顺序，去掉重复和与正确答案相同的', () => {
+  const c = buildPronunciationChoices(
+    { phonetic: '/kæʃ/', phonetic_us: '/kæʃ/', misreads: ['/keɪtʃ/', ' /kæʃ/ ', '/keɪtʃ/', '/kæˈʃeɪ/', '/kætʃ/', '/kɑːʃ/'] },
+    () => 0,
+  )!;
+  assert.equal(c.kind, 'pronounce');
+  assert.equal(c.options.length, 4);
+  assert.equal(c.options[c.answer], '/kæʃ/');
+  assert.deepEqual([...c.options].sort(), ['/kæʃ/', '/kæˈʃeɪ/', '/kætʃ/', '/keɪtʃ/'].sort());
+  // 没有美式音标时用英式；没有错误读音时返回 undefined
+  assert.equal(buildPronunciationChoices({ phonetic: '/ɡɪt/', misreads: ['/dʒɪt/'] })!.options.length, 2);
+  assert.equal(buildPronunciationChoices({ phonetic_us: '/ɡɪt/' }), undefined);
+  assert.equal(buildPronunciationChoices({ misreads: ['/dʒɪt/'] }), undefined);
+});
+
+test('选正确读音：reshuffle 保留题型，itemMode 认得出，答完不改听音选义的标记', () => {
+  const c = buildPronunciationChoices({ phonetic_us: '/ɡɪt/', misreads: ['/dʒɪt/', '/ɡaɪt/'] })!;
+  assert.equal(reshuffle(c).kind, 'pronounce');
+  assert.equal(itemMode({ key: 'git', word: 'Git', meaning: '版本控制', book: 'mispronounced', choices: c }), 'pronounce');
+  assert.equal(flagsAfterAnswer(FLAG_CHOICE_AGAIN, 'pronounce', Grade.Good), FLAG_CHOICE_AGAIN);
+  assert.equal(flagsAfterAnswer(0, 'pronounce', Grade.Again), 0);
+  assert.ok(isValidLogRow([1, 'Git', 'pronounce', 3, 1000, 0, '/ɡɪt/']));
+});
+
+test('词库数据：易读错词每个词都能出选正确读音，至少 3 个选项，错误读音都和正确读音不同', () => {
+  const book = parseWordbook(readFileSync(join(process.cwd(), 'wordbooks', 'mispronounced.json'), 'utf8'), 'json');
+  assert.equal(book.length, 109);
+  for (const w of book) {
+    const c = buildPronunciationChoices(w);
+    assert.ok(c, w.word);
+    assert.ok(c.options.length >= 3, w.word);
+    assert.equal(new Set(c.options).size, c.options.length, w.word);
+    assert.ok(c.options.every((o) => /^\/[^/]+\/$/.test(o)), w.word);
+  }
 });

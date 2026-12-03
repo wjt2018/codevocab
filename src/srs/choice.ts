@@ -16,6 +16,8 @@ export interface Choices {
   options: string[];
   /** 正确答案在 options 里的下标 */
   answer: number;
+  /** 选什么：meaning 听音选义（选中文释义，默认）；pronounce 选正确读音（选音标） */
+  kind?: 'meaning' | 'pronounce';
 }
 
 /** 一道选择题有几个选项 */
@@ -29,8 +31,8 @@ export function prefersChoice(card: CardRecord | undefined): boolean {
   return !card || card.reps === 0 || (card.flags & FLAG_CHOICE_AGAIN) !== 0;
 }
 
-/** 答完一道题后卡片的位标记：听音选义选错就打上 FLAG_CHOICE_AGAIN，选对就去掉；拼写题不改 */
-export function flagsAfterAnswer(flags: number, mode: 'spell' | 'choice', grade: Grade): number {
+/** 答完一道题后卡片的位标记：听音选义选错就打上 FLAG_CHOICE_AGAIN，选对就去掉；拼写题、选正确读音不改 */
+export function flagsAfterAnswer(flags: number, mode: 'spell' | 'choice' | 'pronounce', grade: Grade): number {
   if (mode !== 'choice') {
     return flags;
   }
@@ -124,11 +126,29 @@ export function buildChoices(
   return { options, answer: options.indexOf(correct) };
 }
 
+/**
+ * 选正确读音（「程序员易读错词」）：正确的美式音标（没有时用英式）加上词表里的错误读音，打乱顺序。
+ * 错误读音最多取三个；一个都没有时返回 undefined，调用方改出听音选义。
+ * 错误读音是照着美式音标的写法改出来的，所以正确答案也用美式，免得一眼看出哪个是对的。
+ */
+export function buildPronunciationChoices(
+  target: { phonetic?: string; phonetic_us?: string; misreads?: readonly string[] },
+  random: () => number = Math.random,
+): Choices | undefined {
+  const correct = (target.phonetic_us || target.phonetic || '').trim();
+  const wrong = [...new Set((target.misreads ?? []).map((m) => m.trim()))].filter((m) => m && m !== correct).slice(0, CHOICE_COUNT - 1);
+  if (!correct || !wrong.length) {
+    return undefined;
+  }
+  const options = shuffle([correct, ...wrong], random);
+  return { options, answer: options.indexOf(correct), kind: 'pronounce' };
+}
+
 /** 打乱选项顺序，正确答案跟着走。组末重考时用，免得记住位置 */
 export function reshuffle(choices: Choices, random: () => number = Math.random): Choices {
   const correct = choices.options[choices.answer];
   const options = shuffle(choices.options, random);
-  return { options, answer: options.indexOf(correct) };
+  return { ...choices, options, answer: options.indexOf(correct) };
 }
 
 /** Fisher–Yates 洗牌，返回新数组 */

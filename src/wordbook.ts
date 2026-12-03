@@ -21,6 +21,8 @@ export interface Word {
   speak?: string;
   /** 其他可接受的拼写（如英美差异 colour / color），听写时都判为正确 */
   variants?: string[];
+  /** 常见的错误读音（美式音标），「选正确读音」题的干扰项。目前只有「程序员易读错词」有 */
+  misreads?: string[];
 }
 
 /** 内置单词本，数据由 scripts/build_wordbooks.py 从 ECDICT 生成 */
@@ -106,7 +108,7 @@ export function parseWordbookFile(file: string): Word[] {
  * - JSON：[{ "word": "abandon", "phonetic": "/əˈbændən/", "phonetic_us": "/əˈbændən/", "pos": "v.", "meaning": "放弃" }]
  *   phonetic 是英式音标（不区分英美时也写在这里），phonetic_us 是美式音标，都可以省略；
  *   还可以有 detail（完整中文释义）、definition_en（英文释义）、speak（朗读文本），多行用 \n 分隔；
- *   variants 是其他可接受的拼写（字符串数组）
+ *   variants 是其他可接受的拼写（字符串数组）；misreads 是常见的错误读音（美式音标，字符串数组）
  * - CSV / TSV / TXT：每行「单词,词性,释义」或「单词,释义」，# 开头的行是注释
  */
 export function parseWordbook(text: string, format: 'json' | 'text'): Word[] {
@@ -136,6 +138,7 @@ export function parseWordbook(text: string, format: 'json' | 'text'): Word[] {
       const variants = Array.isArray(w.variants)
         ? w.variants.map((v) => String(v).trim()).filter((v) => v && v !== word)
         : [];
+      const misreads = Array.isArray(w.misreads) ? w.misreads.map((v) => String(v).trim()).filter(Boolean) : [];
       return {
         word,
         phonetic: w.phonetic ? String(w.phonetic).trim() : undefined,
@@ -146,6 +149,7 @@ export function parseWordbook(text: string, format: 'json' | 'text'): Word[] {
         definition_en: w.definition_en ? String(w.definition_en).trim() : undefined,
         speak: w.speak ? String(w.speak).trim() : undefined,
         variants: variants.length ? variants : undefined,
+        misreads: misreads.length ? misreads : undefined,
       };
     });
 }

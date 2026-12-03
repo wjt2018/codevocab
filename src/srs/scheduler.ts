@@ -69,6 +69,16 @@ export class Scheduler {
     };
   }
 
+  /** 目标保持率，曲线上画参考线用 */
+  get targetRetention(): number {
+    return this.f.parameters.request_retention;
+  }
+
+  /** 遗忘曲线：上次复习后过了 elapsedDays 天（可以是小数）时的记忆保持率 */
+  forgettingCurve(elapsedDays: number, stability: number): number {
+    return stability > 0 ? this.f.forgetting_curve(Math.max(0, elapsedDays), stability) : 0;
+  }
+
   /** 当前记忆保持率 R（0–1）。还没听写过的词返回 undefined */
   retrievability(card: CardRecord, now: number): number | undefined {
     if (card.state === State.New || !card.lastReview) {

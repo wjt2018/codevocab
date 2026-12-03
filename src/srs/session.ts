@@ -33,11 +33,14 @@ export interface DictationItem {
   note?: string;
 }
 
-/** 题目的作答方式：spell 键入拼写；choice 四个中文释义选一个 */
-export type ItemMode = 'spell' | 'choice';
+/** 题目的作答方式：spell 键入拼写；choice 四个中文释义选一个；pronounce 几个音标里选出正确读音 */
+export type ItemMode = 'spell' | 'choice' | 'pronounce';
 
 export function itemMode(item: DictationItem): ItemMode {
-  return item.choices ? 'choice' : 'spell';
+  if (!item.choices) {
+    return 'spell';
+  }
+  return item.choices.kind === 'pronounce' ? 'pronounce' : 'choice';
 }
 
 /** 一道题的最终结果，只记第一轮，组末重考不算 */

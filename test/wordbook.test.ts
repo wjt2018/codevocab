@@ -5,7 +5,7 @@ import { customBookId, formatPhonetic, isCustomBookId, normalizeBuiltinBook, par
 test('JSON 单词本：保留各字段并去掉首尾空白', () => {
   const words = parseWordbook(
     JSON.stringify([
-      { word: ' colour ', phonetic: '/ˈkʌlə/', phonetic_us: '/ˈkʌlər/', pos: 'n.', meaning: ' 颜色 ', variants: ['color', ' colour ', ''] },
+      { word: ' colour ', phonetic: '/ˈkʌlə/', phonetic_us: '/ˈkʌlər/', pos: 'n.', meaning: ' 颜色 ', variants: ['color', ' colour ', ''], misreads: [' /ˈkoʊlɚ/ ', ''] },
       { word: 'deploy', meaning: '部署' },
     ]),
     'json',
@@ -22,8 +22,10 @@ test('JSON 单词本：保留各字段并去掉首尾空白', () => {
     speak: undefined,
     // 和 word 相同的、空的拼写都去掉
     variants: ['color'],
+    misreads: ['/ˈkoʊlɚ/'],
   });
   assert.equal(words[1].variants, undefined);
+  assert.equal(words[1].misreads, undefined);
 });
 
 test('JSON 单词本必须是数组', () => {

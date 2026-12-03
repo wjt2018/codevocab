@@ -3,14 +3,16 @@
 
 import { ReviewLogRow, isValidLogRow } from './reviewLog';
 import { CardRecord, CardsV1, parseCards, serializeCards } from './store';
+import { StatsV1, parseStats } from './stats';
 
 /** 备份文件里的格式标记，用来认出这是 CodeVocab 的备份 */
 export const BACKUP_FORMAT = 'codevocab-backup';
-export const BACKUP_VERSION = 1;
+/** v2（0.6.0）：加上统计（打卡、每天听写词数、个人纪录）。仍然能导入 v1 */
+export const BACKUP_VERSION = 2;
 
-export interface BackupV1 {
+export interface BackupV2 {
   format: typeof BACKUP_FORMAT;
-  v: 1;
+  v: 2;
   /** 导出时间，ISO 字符串，只给人看 */
   exportedAt: string;
   /** 导出时的插件版本，只给人看 */
@@ -18,11 +20,15 @@ export interface BackupV1 {
   cards: CardsV1;
   /** 作答日志，按时间排序 */
   logs: ReviewLogRow[];
+  /** 统计；v1 没有 */
+  stats?: StatsV1;
 }
 
 export interface ParsedBackup {
   cards: Map<string, CardRecord>;
   logs: ReviewLogRow[];
+  /** v1 的备份或者统计格式不对时为 undefined */
+  stats: StatsV1 | undefined;
   exportedAt: string;
   /** 格式不对被丢掉的卡片和日志行数 */
   invalidCards: number;
@@ -34,7 +40,8 @@ export function buildBackup(
   logs: readonly ReviewLogRow[],
   now: number,
   extensionVersion: string,
-): BackupV1 {
+  stats?: StatsV1,
+): BackupV2 {
   return {
     format: BACKUP_FORMAT,
     v: BACKUP_VERSION,
@@ -42,6 +49,7 @@ export function buildBackup(
     extensionVersion,
     cards: serializeCards(cards),
     logs: [...logs].sort((a, b) => a[0] - b[0]),
+    ...(stats ? { stats } : {}),
   };
 }
 
@@ -53,7 +61,7 @@ export function parseBackup(text: string): ParsedBackup {
   } catch {
     throw new Error('文件不是有效的 JSON。');
   }
-  const b = data as Partial<BackupV1> | null;
+  const b = data as Partial<BackupV2> | null;
   if (!b || typeof b !== 'object' || b.format !== BACKUP_FORMAT) {
     throw new Error('这不是 CodeVocab 导出的学习记录文件。');
   }
@@ -68,6 +76,7 @@ export function parseBackup(text: string): ParsedBackup {
   return {
     cards,
     logs,
+    stats: parseStats(b.stats),
     exportedAt: typeof b.exportedAt === 'string' ? b.exportedAt : '',
     invalidCards: cardCount - cards.size,
     invalidLogs: rawLogs.length - logs.length,
